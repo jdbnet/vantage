@@ -8,7 +8,8 @@ priority: optional
 maintainer: Jamie <jamie@jdbnet.co.uk>
 vendor: JDB-NET
 homepage: https://github.com/jdbnet/vantage
-description: SSH, VNC, and RDP client
+description: SSH, VNC, and RDP client with integrated file manager
+license: GPL-3.0-or-later
 contents:
   - src: ./cmd/vantage/build/bin/vantage
     dst: /usr/bin/vantage

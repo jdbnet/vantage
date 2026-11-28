@@ -4,13 +4,11 @@
   # Vantage
 </div>
 
-Local-first SSH, VNC, and RDP client. The desktop app stores its own inventory. [vantaged](#vantaged) is the same app as a server, for a browser UI and for syncing that inventory between machines.
+Local-first SSH, VNC, and RDP client with a built-in file manager for local paths, live SFTP, and saved remotes such as S3, Cloudflare R2, SMB, NFS, FTP, and WebDAV. The desktop app stores its own inventory. [vantaged](#vantaged) is the same app as a server, for a browser UI and for syncing that inventory between machines.
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Vantage, with hosts on the left and a remote file browser on the right" width="960" />
 </p>
-
-Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 
 ## Features
 
@@ -24,6 +22,8 @@ Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 - **Cross-platform**: Windows, macOS and Linux (.deb, Arch and standalone binary)
 
 ## Install
+
+Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 
 | Platform | Install |
 | --- | --- |
@@ -56,7 +56,7 @@ On first launch, create the operator account, then add identities and hosts.
 
 VNC and RDP require [guacd](https://guacamole.apache.org/doc/gug/guacamole-docker.html). Vantage does not ship it. Set **guacd address** in Settings (`host:4822`).
 
-Desktop guacd on the same machine. The bind mount must be the desktop shared folder, because that path is the RDP drive:
+On the desktop, run guacd on the same machine. The bind mount must be the desktop shared folder, because that path is the RDP drive:
 
 ```bash
 docker run -d --name guacd -p 4822:4822 \
