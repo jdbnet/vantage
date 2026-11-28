@@ -143,6 +143,8 @@ jobs:
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3
           export ARCH=amd64
           "$(go env GOPATH)/bin/nfpm" package --packager deb --config nfpm.yaml --target "desktop-artifacts/vantage_${VERSION}_${ARCH}.deb"
+          "$(go env GOPATH)/bin/nfpm" package --packager archlinux --config nfpm.yaml --target "desktop-artifacts/vantage-${VERSION}-1-x86_64.pkg.tar.zst"
+          tar -xOf "desktop-artifacts/vantage-${VERSION}-1-x86_64.pkg.tar.zst" .PKGINFO | grep -q '^arch = x86_64$'
 
       - uses: actions/upload-artifact@v7
         with:
@@ -220,6 +222,7 @@ jobs:
             echo "Skipping Aptuary upload (APTUARY_URL and APTUARY_API_KEY secrets not set)"
             exit 0
           fi
+          # APTUARY_URL is the upload listener base URL, not an apt or pacman download URL.
           BASE="${APTUARY_URL%/}"
           QUERY="distribution=${APTUARY_DISTRIBUTION}&component=${APTUARY_COMPONENT}"
           for deb in desktop-artifacts/vantage_${VERSION}_*.deb; do
@@ -228,5 +231,13 @@ jobs:
             curl -fsSL -X POST \
               -H "Authorization: Bearer ${APTUARY_API_KEY}" \
               -F "file=@${deb}" \
+              "${BASE}/api/v1/upload?${QUERY}"
+          done
+          for pkg in desktop-artifacts/*.pkg.tar.zst; do
+            [ -f "$pkg" ] || continue
+            echo "Uploading ${pkg}"
+            curl -fsSL -X POST \
+              -H "Authorization: Bearer ${APTUARY_API_KEY}" \
+              -F "file=@${pkg}" \
               "${BASE}/api/v1/upload?${QUERY}"
           done

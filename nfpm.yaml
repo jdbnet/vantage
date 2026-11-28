@@ -6,7 +6,7 @@ release: "1"
 section: net
 priority: optional
 maintainer: Jamie <jamie@jdbnet.co.uk>
-vendor: JDB Net
+vendor: JDB-NET
 homepage: https://github.com/jdbnet/vantage
 description: SSH, VNC, and RDP client
 contents:
@@ -23,5 +23,9 @@ overrides:
     depends:
       - libgtk-3-0 | libgtk-3-0t64
       - libwebkit2gtk-4.1-0 | libwebkit2gtk-4.1-0t64
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1
 deb:
   compression: gzip

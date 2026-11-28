@@ -17,12 +17,18 @@ Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 | Windows | Run `vantage_*_windows_amd64-setup.exe` |
 | macOS | Unzip and move **Vantage** to Applications. The build is unsigned: right-click, then Open, the first time |
 | Linux (.deb) | `sudo apt install ./vantage_*_amd64.deb`, or the APT repo below |
+| Linux (Arch) | `sudo pacman -S vantage` after the pacman repo below |
 | Linux (binary) | `chmod +x vantage_*_linux_amd64 && ./vantage_*_linux_amd64` |
 
 ```bash
 curl -fsSL https://apt.jdbnet.co.uk/install/stable.sh | sudo bash
 sudo apt update
 sudo apt install vantage
+```
+
+```bash
+curl -fsSL https://pacman.jdbnet.co.uk/install/jdbnet.sh | sudo bash
+sudo pacman -S vantage
 ```
 
 The Linux builds need GTK 3 and WebKitGTK 4.1. The bare binary copies itself to `~/.local/share/vantage/` on first launch and adds an application menu entry. No root required.
