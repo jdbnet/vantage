@@ -6,11 +6,24 @@
 
 Local-first SSH, VNC, and RDP client. The desktop app stores its own inventory. [vantaged](#vantaged) is the same app as a server, for a browser UI and for syncing that inventory between machines.
 
-VNC and RDP require [guacd](https://guacamole.apache.org/doc/gug/guacamole-docker.html). Vantage does not ship it. Set **guacd address** in Settings (`host:4822`).
+<p align="center">
+  <img src="docs/screenshot.png" alt="Vantage, with hosts on the left and a remote file browser on the right" width="960" />
+</p>
 
 Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 
-## Desktop
+## Features
+
+- **SSH, VNC and RDP in one app**: Connect to all your machines from a single client
+- **File manager**: Browse and manage remote storage over S3, Cloudflare R2, SMB, NFS, SFTP, FTP and WebDAV, saved as remotes alongside your hosts
+- **Local-first**: The desktop app keeps its own inventory, no server or account needed
+- **Browser UI**: Run [vantaged](#vantaged) as a container to use Vantage from any browser
+- **Two-way sync**: Replicate folders, hosts, tags, identities, remotes, snippets and known hosts between machines via vantaged
+- **Identities and snippets**: Reuse credentials and saved commands across hosts
+- **Shared files over RDP**: A shared folder is mapped as a drive in RDP sessions
+- **Cross-platform**: Windows, macOS and Linux (.deb, Arch and standalone binary)
+
+## Install
 
 | Platform | Install |
 | --- | --- |
@@ -20,11 +33,15 @@ Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 | Linux (Arch) | `sudo pacman -S vantage` after the pacman repo below |
 | Linux (binary) | `chmod +x vantage_*_linux_amd64 && ./vantage_*_linux_amd64` |
 
+### APT
+
 ```bash
 curl -fsSL https://apt.jdbnet.co.uk/install/stable.sh | sudo bash
 sudo apt update
 sudo apt install vantage
 ```
+
+### Pacman
 
 ```bash
 curl -fsSL https://pacman.jdbnet.co.uk/install/jdbnet.sh | sudo bash
@@ -33,7 +50,11 @@ sudo pacman -S vantage
 
 The Linux builds need GTK 3 and WebKitGTK 4.1. The bare binary copies itself to `~/.local/share/vantage/` on first launch and adds an application menu entry. No root required.
 
-On first launch, create the operator account, then add identities and hosts. For VNC or RDP, point Settings at guacd.
+On first launch, create the operator account, then add identities and hosts.
+
+## VNC and RDP
+
+VNC and RDP require [guacd](https://guacamole.apache.org/doc/gug/guacamole-docker.html). Vantage does not ship it. Set **guacd address** in Settings (`host:4822`).
 
 Desktop guacd on the same machine. The bind mount must be the desktop shared folder, because that path is the RDP drive:
 
@@ -47,18 +68,7 @@ Leave **Drive path inside guacd** blank when that path matches. If Settings poin
 
 ## vantaged
 
-Headless server and browser UI. Published as a container. `linux/amd64` and `linux/arm64`. Tags are the release version and `latest`.
-
-```bash
-docker run -d --name vantaged \
-  -p 7687:7687 \
-  -v vantaged-data:/data \
-  ghcr.io/jdbnet/vantaged:latest
-```
-
-Open `http://127.0.0.1:7687` and create the operator account.
-
-RDP needs guacd on the same Docker network. The drive path is `/data/shared` in both containers:
+Vantage in Docker, for the browser. Image `ghcr.io/jdbnet/vantaged` on `linux/amd64` and `linux/arm64`.
 
 ```yaml
 services:
@@ -74,9 +84,9 @@ services:
       - ./data/shared:/data/shared
 ```
 
-Set **guacd address** to `guacd:4822`. Leave **Drive path inside guacd** blank.
+Open `http://127.0.0.1:7687`. Set **guacd address** to `guacd:4822` and leave **Drive path inside guacd** blank.
 
-vantaged runs as UID 65532. guacamole/guacd runs as UID 1000. The data directory must be writable by 65532. Only `data/shared` must be writable by both. Do not make the rest of `data` world-writable; that directory holds the SQLite vault.
+vantaged is UID 65532 and guacd is UID 1000. `data` must be owned by 65532. Only `data/shared` is shared between the containers, so only that directory should be writable by both. A bind mount owned by your user fails with `unable to open database file (14)`.
 
 ```bash
 mkdir -p data/shared
@@ -84,8 +94,6 @@ sudo chown 65532:65532 data
 chmod a+x data
 chmod -R a+rwX data/shared
 ```
-
-A named volume for `/data` works the same way: create `/data/shared` on first start, then fix ownership. A bind mount owned by your login user fails with `unable to open database file (14)`.
 
 ## Sync
 
@@ -96,3 +104,20 @@ Shared files land in the desktop data folder:
 - Linux: `~/.local/share/vantage/shared`
 - Windows: `%LOCALAPPDATA%\vantage\shared`
 - macOS: `~/Library/Application Support/vantage/shared`
+
+## Licence
+
+Vantage, a local-first SSH, VNC and RDP client  
+Copyright (C) 2026 JDB-NET Limited
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+See the [LICENSE](LICENSE) file for the full licence text.
