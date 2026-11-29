@@ -26,6 +26,17 @@ func openTest(t *testing.T) (*Manager, string) {
 	return m, home
 }
 
+func TestOpenListen(t *testing.T) {
+	m, err := OpenListen(t.TempDir(), "127.0.0.1:7689")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	if m.Listen() != "127.0.0.1:7689" || m.core.Listen != "127.0.0.1:7689" {
+		t.Fatalf("listen %s core %s", m.Listen(), m.core.Listen)
+	}
+}
+
 func TestVaultList(t *testing.T) {
 	home := t.TempDir()
 	notes := filepath.Join(home, "notes.txt")

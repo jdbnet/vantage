@@ -59,12 +59,20 @@ type fileConfig struct {
 type Manager struct {
 	mu     sync.Mutex
 	home   string
+	listen string
 	cfg    fileConfig
 	core   *appcore.Core
 	closed bool
 }
 
 func Open(home string) (*Manager, error) {
+	return OpenListen(home, ListenAddr)
+}
+
+func OpenListen(home, listen string) (*Manager, error) {
+	if listen == "" {
+		listen = ListenAddr
+	}
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
@@ -72,7 +80,7 @@ func Open(home string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Manager{home: home, cfg: cfg}
+	m := &Manager{home: home, listen: listen, cfg: cfg}
 	if err := m.openActive(); err != nil {
 		return nil, err
 	}
@@ -109,7 +117,10 @@ func (m *Manager) DataDir() string {
 }
 
 func (m *Manager) Listen() string {
-	return ListenAddr
+	if m.listen == "" {
+		return ListenAddr
+	}
+	return m.listen
 }
 
 func (m *Manager) List() []Info {
@@ -258,7 +269,7 @@ func (m *Manager) openActive() error {
 	if err != nil {
 		return err
 	}
-	core, err := appcore.Open(dir, "desktop", ListenAddr, false)
+	core, err := appcore.Open(dir, "desktop", m.Listen(), false)
 	if err != nil {
 		return err
 	}

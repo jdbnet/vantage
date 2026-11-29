@@ -12,13 +12,38 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
+const devListen = "127.0.0.1:7689"
+
 func main() {
-	maybeSelfInstall()
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	dev := hasDevFlag(os.Args[1:])
+	if !dev {
+		maybeSelfInstall()
+	}
 
 	home := desktopDataDir()
-	mgr, err := vaults.Open(home)
+	listen := vaults.ListenAddr
+	title := "Vantage"
+	if dev {
+		dir, err := os.MkdirTemp("", "vantage-dev-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		home = dir
+		listen = devListen
+		title = "Vantage (dev)"
+		log.Printf("dev mode: data %s (deleted on exit), API %s", dir, listen)
+	}
+
+	mgr, err := vaults.OpenListen(home, listen)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer mgr.Close()
 
@@ -52,7 +77,7 @@ func main() {
 	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Vantage",
+		Title:            title,
 		Width:            1400,
 		Height:           900,
 		MinWidth:         800,
@@ -67,9 +92,16 @@ func main() {
 		})
 	})
 
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
+	return app.Run()
+}
+
+func hasDevFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--dev" || arg == "-dev" {
+			return true
+		}
 	}
+	return false
 }
 
 func desktopDataDir() string {
