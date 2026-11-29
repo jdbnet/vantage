@@ -1512,7 +1512,9 @@ watch(
         class="absolute left-3 right-3 top-2 z-20 flex items-center gap-1 rounded border border-slate-700 bg-slate-900/95 p-1"
       >
         <Search class="h-3.5 w-3.5 shrink-0 text-slate-500" />
+        <label for="term-find" class="sr-only">Find</label>
         <input
+          id="term-find"
           ref="searchInput"
           v-model="searchQuery"
           class="min-w-0 flex-1 bg-transparent px-1 py-0.5 font-mono text-xs text-white outline-none"
@@ -1598,12 +1600,17 @@ watch(
         v-else
         class="relative flex h-full min-h-[320px] items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-black"
       >
-        <div
+        <button
           ref="guacEl"
-          tabindex="0"
-          class="flex h-full w-full items-center justify-center overflow-hidden outline-none"
+          type="button"
+          aria-label="Remote display"
+          class="guac-display flex h-full w-full items-center justify-center overflow-hidden border-0 bg-transparent p-0 outline-none"
+          @keydown.enter.prevent
+          @keydown.space.prevent
         />
+        <label for="guac-clipboard" class="sr-only">Clipboard</label>
         <textarea
+          id="guac-clipboard"
           ref="guacClipboardEl"
           class="pointer-events-none absolute -left-[10000px] top-0 h-px w-px"
           tabindex="-1"

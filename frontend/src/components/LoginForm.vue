@@ -79,8 +79,8 @@ async function submit() {
       </p>
       <form v-if="!checking" class="mt-8 space-y-4" @submit.prevent="submit">
         <div>
-          <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Username</label>
-          <input
+          <label for="login-1" class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Username</label>
+          <input id="login-1"
             v-model="username"
             type="text"
             autocomplete="username"
@@ -89,8 +89,8 @@ async function submit() {
           />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Password</label>
-          <input
+          <label for="login-2" class="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Password</label>
+          <input id="login-2"
             v-model="password"
             type="password"
             :autocomplete="needsSetup ? 'new-password' : 'current-password'"

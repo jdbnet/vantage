@@ -44,10 +44,10 @@ function submit() {
       </div>
       <form class="space-y-4 p-4" @submit.prevent="submit">
         <div>
-          <label class="mb-1 block text-sm font-medium text-slate-300">
+          <label for="snippet-1" class="mb-1 block text-sm font-medium text-slate-300">
             Label
           </label>
-          <input
+          <input id="snippet-1"
             v-model="label"
             type="text"
             required
@@ -57,10 +57,10 @@ function submit() {
           />
         </div>
         <div>
-          <label class="mb-1 block text-sm font-medium text-slate-300">
+          <label for="snippet-2" class="mb-1 block text-sm font-medium text-slate-300">
             Command
           </label>
-          <textarea
+          <textarea id="snippet-2"
             v-model="command"
             required
             rows="3"

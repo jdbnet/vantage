@@ -291,7 +291,9 @@ function fmtSize(n: number): string {
       v-if="renameTarget"
       class="border-t border-slate-800 p-2"
     >
+      <label for="sftp-rename" class="sr-only">New name</label>
       <input
+        id="sftp-rename"
         v-model="newName"
         class="mb-2 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1 font-mono text-xs"
         @keyup.enter="confirmRename"

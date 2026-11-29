@@ -1744,7 +1744,9 @@ async function deleteIdentityRow(id: string) {
       >
         <div class="border-b border-white/10 p-3">
           <div class="text-sm font-medium tracking-tight text-white">Hosts</div>
+          <label for="host-search" class="sr-only">Search hosts</label>
           <input
+            id="host-search"
             ref="searchInput"
             v-model="searchQuery"
             type="search"
@@ -1858,8 +1860,8 @@ async function deleteIdentityRow(id: string) {
             </li>
           </ul>
           <div v-if="browseHosts.length" class="mb-2 flex items-center justify-between px-2">
-            <label class="text-[11px] text-slate-500">Sort</label>
-            <select
+            <label for="app-1" class="text-[11px] text-slate-500">Sort</label>
+            <select id="app-1"
               v-model="hostSortOrder"
               class="h-7 rounded-md border border-white/10 bg-black/30 px-2 text-xs text-zinc-200"
             >
@@ -2114,8 +2116,8 @@ async function deleteIdentityRow(id: string) {
 
         <form class="mt-5 rounded-lg border border-slate-800 bg-surface-overlay/40 p-4" @submit.prevent="submitApiKey">
           <h3 class="text-sm font-medium text-white">Create key</h3>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Label</label>
-          <input
+          <label for="app-2" class="mt-3 block text-xs uppercase text-slate-500">Label</label>
+          <input id="app-2"
             v-model="apiKeyForm.label"
             required
             maxlength="255"
@@ -2141,8 +2143,8 @@ async function deleteIdentityRow(id: string) {
               </span>
             </label>
           </div>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Expiry (optional)</label>
-          <input
+          <label for="app-3" class="mt-3 block text-xs uppercase text-slate-500">Expiry (optional)</label>
+          <input id="app-3"
             v-model="apiKeyForm.expires_at"
             type="datetime-local"
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2388,30 +2390,30 @@ async function deleteIdentityRow(id: string) {
         @submit.prevent="submitIdentity"
       >
         <h2 class="text-lg font-semibold text-white">New identity</h2>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Label</label>
-        <input
+        <label for="app-4" class="mt-4 block text-xs uppercase text-slate-500">Label</label>
+        <input id="app-4"
           v-model="identityForm.label"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Auth</label>
-        <select
+        <label for="app-5" class="mt-3 block text-xs uppercase text-slate-500">Auth</label>
+        <select id="app-5"
           v-model="identityForm.auth_type"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         >
           <option value="password">Password</option>
           <option value="publickey">SSH private key</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Username</label>
-        <input
+        <label for="app-6" class="mt-3 block text-xs uppercase text-slate-500">Username</label>
+        <input id="app-6"
           v-model="identityForm.ssh_username"
           required
           autocomplete="off"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
         <template v-if="identityForm.auth_type === 'password'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Password</label>
-          <input
+          <label for="app-7" class="mt-3 block text-xs uppercase text-slate-500">Password</label>
+          <input id="app-7"
             v-model="identityForm.password"
             type="password"
             required
@@ -2419,15 +2421,15 @@ async function deleteIdentityRow(id: string) {
           />
         </template>
         <template v-else>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Private key (PEM)</label>
-          <textarea
+          <label for="app-8" class="mt-3 block text-xs uppercase text-slate-500">Private key (PEM)</label>
+          <textarea id="app-8"
             v-model="identityForm.private_key"
             required
             rows="6"
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 font-mono text-xs"
           />
-          <label class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
-          <input
+          <label for="app-9" class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
+          <input id="app-9"
             v-model="identityForm.key_passphrase"
             type="password"
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2460,27 +2462,27 @@ async function deleteIdentityRow(id: string) {
         @submit.prevent="submitEditIdentity"
       >
         <h2 class="text-lg font-semibold text-white">Edit identity</h2>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Label</label>
-        <input
+        <label for="app-10" class="mt-4 block text-xs uppercase text-slate-500">Label</label>
+        <input id="app-10"
           v-model="editIdentityForm.label"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Auth type</label>
+        <p class="mt-3 block text-xs font-medium tracking-[0.01em] text-[#a1a1aa]">Auth type</p>
         <div class="mt-1 rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm text-slate-400">
           {{ editIdentityForm.auth_type }}
         </div>
         <p class="mt-1 text-[10px] text-slate-500">Auth type cannot be changed</p>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Username</label>
-        <input
+        <label for="app-11" class="mt-3 block text-xs uppercase text-slate-500">Username</label>
+        <input id="app-11"
           v-model="editIdentityForm.ssh_username"
           placeholder="Leave empty to keep unchanged"
           autocomplete="off"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
         <template v-if="editIdentityForm.auth_type === 'password'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Password (optional)</label>
-          <input
+          <label for="app-12" class="mt-3 block text-xs uppercase text-slate-500">Password (optional)</label>
+          <input id="app-12"
             v-model="editIdentityForm.password"
             type="password"
             placeholder="Leave empty to keep current password"
@@ -2488,15 +2490,15 @@ async function deleteIdentityRow(id: string) {
           />
         </template>
         <template v-else>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Private key (PEM, optional)</label>
-          <textarea
+          <label for="app-13" class="mt-3 block text-xs uppercase text-slate-500">Private key (PEM, optional)</label>
+          <textarea id="app-13"
             v-model="editIdentityForm.private_key"
             placeholder="Leave empty to keep current key"
             rows="6"
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 font-mono text-xs"
           />
-          <label class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
-          <input
+          <label for="app-14" class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
+          <input id="app-14"
             v-model="editIdentityForm.key_passphrase"
             type="password"
             placeholder="Leave empty to remove passphrase"
@@ -2531,8 +2533,8 @@ async function deleteIdentityRow(id: string) {
       >
         <h2 class="text-lg font-semibold text-white">Quick connect</h2>
         <p class="mt-1 text-xs text-slate-500">This connection is not saved.</p>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Protocol</label>
-        <select
+        <label for="app-15" class="mt-4 block text-xs uppercase text-slate-500">Protocol</label>
+        <select id="app-15"
           v-model="quickForm.protocol"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           @change="quickForm.port = defaultPort(quickForm.protocol); if (quickForm.protocol !== 'ssh' && quickForm.auth_type === 'publickey') quickForm.auth_type = 'password'"
@@ -2541,23 +2543,23 @@ async function deleteIdentityRow(id: string) {
           <option value="vnc">VNC</option>
           <option value="rdp">RDP</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
-        <input v-model="quickForm.hostname" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Port</label>
-        <input v-model.number="quickForm.port" type="number" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="app-16" class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
+        <input id="app-16" v-model="quickForm.hostname" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="app-17" class="mt-3 block text-xs uppercase text-slate-500">Port</label>
+        <input id="app-17" v-model.number="quickForm.port" type="number" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         <template v-if="quickForm.auth_type !== 'identity'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">{{ credUsernameLabel(quickForm.protocol) }}</label>
-          <input v-model="quickForm.ssh_username" :required="quickForm.protocol !== 'vnc'" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-18" class="mt-3 block text-xs uppercase text-slate-500">{{ credUsernameLabel(quickForm.protocol) }}</label>
+          <input id="app-18" v-model="quickForm.ssh_username" :required="quickForm.protocol !== 'vnc'" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Auth type</label>
-        <select v-model="quickForm.auth_type" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
+        <label for="app-19" class="mt-3 block text-xs uppercase text-slate-500">Auth type</label>
+        <select id="app-19" v-model="quickForm.auth_type" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
           <option value="identity">Saved identity</option>
           <option value="password">Password</option>
           <option v-if="quickForm.protocol === 'ssh'" value="publickey">Private key</option>
         </select>
         <template v-if="quickForm.auth_type === 'identity'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Identity</label>
-          <select v-model="quickForm.identity_id" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
+          <label for="app-20" class="mt-3 block text-xs uppercase text-slate-500">Identity</label>
+          <select id="app-20" v-model="quickForm.identity_id" required class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
             <option v-if="identities.length === 0" value="" disabled>No saved identities</option>
             <option v-for="i in identities" :key="i.id" :value="i.id">
               {{ i.label }}{{ i.ssh_username ? ` (${i.ssh_username})` : "" }} ({{ i.auth_type }})
@@ -2565,18 +2567,18 @@ async function deleteIdentityRow(id: string) {
           </select>
         </template>
         <template v-else-if="quickForm.protocol !== 'ssh' || quickForm.auth_type === 'password'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Password</label>
-          <input v-model="quickForm.password" type="password" :required="quickForm.protocol === 'rdp' || (quickForm.protocol === 'ssh' && quickForm.auth_type === 'password')" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-21" class="mt-3 block text-xs uppercase text-slate-500">Password</label>
+          <input id="app-21" v-model="quickForm.password" type="password" :required="quickForm.protocol === 'rdp' || (quickForm.protocol === 'ssh' && quickForm.auth_type === 'password')" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-else>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Private key</label>
-          <textarea v-model="quickForm.private_key" required rows="4" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 font-mono text-xs" placeholder="-----BEGIN PRIVATE KEY-----" />
-          <label class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
-          <input v-model="quickForm.key_passphrase" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-22" class="mt-3 block text-xs uppercase text-slate-500">Private key</label>
+          <textarea id="app-22" v-model="quickForm.private_key" required rows="4" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 font-mono text-xs" placeholder="-----BEGIN PRIVATE KEY-----" />
+          <label for="app-23" class="mt-3 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
+          <input id="app-23" v-model="quickForm.key_passphrase" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-if="quickForm.protocol === 'ssh'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
-          <select v-model="quickForm.jump_host_id" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
+          <label for="app-24" class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
+          <select id="app-24" v-model="quickForm.jump_host_id" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
             <option value="">None (direct)</option>
             <option v-for="h in allHosts.filter((x) => x.protocol === 'ssh')" :key="h.id" :value="h.id">
               {{ h.label }} ({{ h.hostname }}:{{ h.port }})
@@ -2605,14 +2607,14 @@ async function deleteIdentityRow(id: string) {
         <p class="mt-1 text-xs text-slate-500">
           Folder: {{ folderOptionLabel(currentFolderId) }}
         </p>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Label</label>
-        <input
+        <label for="app-25" class="mt-4 block text-xs uppercase text-slate-500">Label</label>
+        <input id="app-25"
           v-model="hostForm.label"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
-        <select
+        <label for="app-26" class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
+        <select id="app-26"
           v-model="hostForm.protocol"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           @change="onProtocolChange(hostForm)"
@@ -2621,27 +2623,27 @@ async function deleteIdentityRow(id: string) {
           <option value="vnc">VNC</option>
           <option value="rdp">RDP</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
-        <input
+        <label for="app-27" class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
+        <input id="app-27"
           v-model="hostForm.hostname"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Port</label>
-        <input
+        <label for="app-28" class="mt-3 block text-xs uppercase text-slate-500">Port</label>
+        <input id="app-28"
           v-model.number="hostForm.port"
           type="number"
           min="1"
           max="65535"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Tags</label>
-        <TagInput v-model="hostForm.tags" :suggestions="allTags" />
+        <label for="app-29" class="mt-3 block text-xs uppercase text-slate-500">Tags</label>
+        <TagInput id="app-29" v-model="hostForm.tags" :suggestions="allTags" />
         <p class="mt-1 text-[10px] text-slate-500">
           Comma-separated. Search with
           <code class="text-slate-400">tag:name</code>.
         </p>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Credentials</label>
+        <p class="mt-3 block text-xs font-medium tracking-[0.01em] text-[#a1a1aa]">Credentials</p>
         <div class="mt-1 flex gap-2">
           <label class="flex items-center gap-2 cursor-pointer">
             <input
@@ -2663,8 +2665,8 @@ async function deleteIdentityRow(id: string) {
           </label>
         </div>
         <div v-if="!hostForm.use_inline_identity" class="mt-3">
-          <label class="block text-xs uppercase text-slate-500">Identity</label>
-          <select
+          <label for="app-30" class="block text-xs uppercase text-slate-500">Identity</label>
+          <select id="app-30"
             v-model="hostForm.identity_id"
             required
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2676,8 +2678,8 @@ async function deleteIdentityRow(id: string) {
         </div>
         <div v-else class="mt-3 space-y-3">
           <div v-if="hostForm.protocol === 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Auth type</label>
-            <select
+            <label for="app-31" class="block text-xs uppercase text-slate-500">Auth type</label>
+            <select id="app-31"
               v-model="hostForm.auth_type"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             >
@@ -2686,16 +2688,16 @@ async function deleteIdentityRow(id: string) {
             </select>
           </div>
           <div>
-            <label class="block text-xs uppercase text-slate-500">{{ credUsernameLabel(hostForm.protocol) }}</label>
-            <input
+            <label for="app-32" class="block text-xs uppercase text-slate-500">{{ credUsernameLabel(hostForm.protocol) }}</label>
+            <input id="app-32"
               v-model="hostForm.ssh_username"
               :required="hostForm.protocol !== 'vnc'"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             />
           </div>
           <div v-if="hostForm.auth_type === 'password' || hostForm.protocol !== 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Password</label>
-            <input
+            <label for="app-33" class="block text-xs uppercase text-slate-500">Password</label>
+            <input id="app-33"
               v-model="hostForm.password"
               type="password"
               required
@@ -2703,24 +2705,24 @@ async function deleteIdentityRow(id: string) {
             />
           </div>
           <div v-else-if="hostForm.protocol === 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Private key</label>
-            <textarea
+            <label for="app-34" class="block text-xs uppercase text-slate-500">Private key</label>
+            <textarea id="app-34"
               v-model="hostForm.private_key"
               required
               rows="4"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm font-mono text-xs"
               placeholder="-----BEGIN PRIVATE KEY-----"
             />
-            <label class="mt-2 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
-            <input
+            <label for="app-35" class="mt-2 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
+            <input id="app-35"
               v-model="hostForm.key_passphrase"
               type="password"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             />
           </div>
         </div>
-        <label v-if="hostForm.protocol === 'ssh'" class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
-        <select
+        <label for="app-36" v-if="hostForm.protocol === 'ssh'" class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
+        <select id="app-36"
           v-if="hostForm.protocol === 'ssh'"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           :value="hostForm.jump_host_id === null ? '' : String(hostForm.jump_host_id)"
@@ -2767,8 +2769,8 @@ async function deleteIdentityRow(id: string) {
         <p class="mt-1 text-xs text-slate-500">
           Inside: {{ folderOptionLabel(currentFolderId) }}
         </p>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Name</label>
-        <input
+        <label for="app-37" class="mt-4 block text-xs uppercase text-slate-500">Name</label>
+        <input id="app-37"
           v-model="newFolderLabel"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2800,8 +2802,8 @@ async function deleteIdentityRow(id: string) {
         @submit.prevent="submitEditFolder"
       >
         <h2 class="text-lg font-semibold text-white">Rename folder</h2>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Name</label>
-        <input
+        <label for="app-38" class="mt-4 block text-xs uppercase text-slate-500">Name</label>
+        <input id="app-38"
           v-model="editFolderForm.label"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2833,14 +2835,14 @@ async function deleteIdentityRow(id: string) {
         @submit.prevent="submitEditHost"
       >
         <h2 class="text-lg font-semibold text-white">Edit host</h2>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Label</label>
-        <input
+        <label for="app-39" class="mt-4 block text-xs uppercase text-slate-500">Label</label>
+        <input id="app-39"
           v-model="editHostForm.label"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         >
-        <label class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
-        <select
+        <label for="app-40" class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
+        <select id="app-40"
           v-model="editHostForm.protocol"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           @change="onProtocolChange(editHostForm)"
@@ -2849,28 +2851,28 @@ async function deleteIdentityRow(id: string) {
           <option value="vnc">VNC</option>
           <option value="rdp">RDP</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
-        <input
+        <label for="app-41" class="mt-3 block text-xs uppercase text-slate-500">Hostname or IP</label>
+        <input id="app-41"
           v-model="editHostForm.hostname"
           required
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         >
-        <label class="mt-3 block text-xs uppercase text-slate-500">Port</label>
-        <input
+        <label for="app-42" class="mt-3 block text-xs uppercase text-slate-500">Port</label>
+        <input id="app-42"
           v-model.number="editHostForm.port"
           type="number"
           min="1"
           max="65535"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
         >
-        <label class="mt-3 block text-xs uppercase text-slate-500">Tags</label>
-        <TagInput v-model="editHostForm.tags" :suggestions="allTags" />
+        <label for="app-43" class="mt-3 block text-xs uppercase text-slate-500">Tags</label>
+        <TagInput id="app-43" v-model="editHostForm.tags" :suggestions="allTags" />
         <p class="mt-1 text-[10px] text-slate-500">
           Comma-separated. Search with
           <code class="text-slate-400">tag:name</code>.
         </p>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Folder</label>
-        <select
+        <label for="app-44" class="mt-3 block text-xs uppercase text-slate-500">Folder</label>
+        <select id="app-44"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           :value="editHostForm.folder_id === null ? '' : String(editHostForm.folder_id)"
           @change="
@@ -2889,7 +2891,7 @@ async function deleteIdentityRow(id: string) {
             {{ folderOptionLabel(f.id) }}
           </option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Credentials</label>
+        <p class="mt-3 block text-xs font-medium tracking-[0.01em] text-[#a1a1aa]">Credentials</p>
         <div class="mt-1 flex gap-2">
           <label class="flex items-center gap-2 cursor-pointer">
             <input
@@ -2911,8 +2913,8 @@ async function deleteIdentityRow(id: string) {
           </label>
         </div>
         <div v-if="!editHostForm.use_inline_identity" class="mt-3">
-          <label class="block text-xs uppercase text-slate-500">Identity</label>
-          <select
+          <label for="app-45" class="block text-xs uppercase text-slate-500">Identity</label>
+          <select id="app-45"
             v-model="editHostForm.identity_id"
             required
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -2924,8 +2926,8 @@ async function deleteIdentityRow(id: string) {
         </div>
         <div v-else class="mt-3 space-y-3">
           <div v-if="editHostForm.protocol === 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Auth type</label>
-            <select
+            <label for="app-46" class="block text-xs uppercase text-slate-500">Auth type</label>
+            <select id="app-46"
               v-model="editHostForm.auth_type"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             >
@@ -2934,39 +2936,39 @@ async function deleteIdentityRow(id: string) {
             </select>
           </div>
           <div>
-            <label class="block text-xs uppercase text-slate-500">{{ credUsernameLabel(editHostForm.protocol) }}</label>
-            <input
+            <label for="app-47" class="block text-xs uppercase text-slate-500">{{ credUsernameLabel(editHostForm.protocol) }}</label>
+            <input id="app-47"
               v-model="editHostForm.ssh_username"
               :required="editHostForm.protocol !== 'vnc'"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             />
           </div>
           <div v-if="editHostForm.auth_type === 'password' || editHostForm.protocol !== 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Password</label>
-            <input
+            <label for="app-48" class="block text-xs uppercase text-slate-500">Password</label>
+            <input id="app-48"
               v-model="editHostForm.password"
               type="password"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             />
           </div>
           <div v-else-if="editHostForm.protocol === 'ssh'">
-            <label class="block text-xs uppercase text-slate-500">Private key</label>
-            <textarea
+            <label for="app-49" class="block text-xs uppercase text-slate-500">Private key</label>
+            <textarea id="app-49"
               v-model="editHostForm.private_key"
               rows="4"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm font-mono text-xs"
               placeholder="-----BEGIN PRIVATE KEY-----"
             />
-            <label class="mt-2 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
-            <input
+            <label for="app-50" class="mt-2 block text-xs uppercase text-slate-500">Key passphrase (optional)</label>
+            <input id="app-50"
               v-model="editHostForm.key_passphrase"
               type="password"
               class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
             />
           </div>
         </div>
-        <label v-if="editHostForm.protocol === 'ssh'" class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
-        <select
+        <label for="app-51" v-if="editHostForm.protocol === 'ssh'" class="mt-3 block text-xs uppercase text-slate-500">Jump host (optional)</label>
+        <select id="app-51"
           v-if="editHostForm.protocol === 'ssh'"
           class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
           :value="editHostForm.jump_host_id === null ? '' : String(editHostForm.jump_host_id)"
@@ -3016,42 +3018,44 @@ async function deleteIdentityRow(id: string) {
         <h2 class="text-lg font-semibold text-white">Settings</h2>
         <p class="mt-1 text-xs text-slate-500">All configuration is stored on this node.</p>
         <template v-if="appMode !== 'desktop' && appSettings?.mode !== 'desktop'">
-          <label class="mt-4 block text-xs uppercase text-slate-500">Listen address</label>
-          <input v-model="settingsForm.listen_addr" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-52" class="mt-4 block text-xs uppercase text-slate-500">Listen address</label>
+          <input id="app-52" v-model="settingsForm.listen_addr" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
-        <label class="mt-4 block text-xs uppercase text-slate-500">guacd address</label>
-        <input v-model="settingsForm.guacd_addr" placeholder="127.0.0.1:4822" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="app-53" class="mt-4 block text-xs uppercase text-slate-500">guacd address</label>
+        <input id="app-53" v-model="settingsForm.guacd_addr" placeholder="127.0.0.1:4822" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         <template v-if="appMode !== 'desktop' && appSettings?.mode !== 'desktop'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Shared files directory</label>
-          <input v-model="settingsForm.shared_files_dir" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-54" class="mt-3 block text-xs uppercase text-slate-500">Shared files directory</label>
+          <input id="app-54" v-model="settingsForm.shared_files_dir" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
           <p class="mt-1 text-[11px] text-slate-500">
             Folder on this node (default `/data/shared`). RDP sessions share it as the Vantage drive. Leave **Drive path inside guacd** blank when guacd has that same path mounted.
           </p>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Drive path inside guacd</label>
-          <input v-model="settingsForm.guacd_drive_path" placeholder="same as shared files directory" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-55" class="mt-3 block text-xs uppercase text-slate-500">Drive path inside guacd</label>
+          <input id="app-55" v-model="settingsForm.guacd_drive_path" placeholder="same as shared files directory" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
           <p class="mt-1 text-[11px] text-slate-500">
             Path guacd opens for the RDP drive. guacamole/guacd is UID 1000 and must have this folder mounted. Leave blank if vantaged and guacd share the same filesystem path. The Download folder inside the drive is created by guacd for browser file transfer and is not synced.
           </p>
         </template>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Terminal theme</label>
-        <select v-model="settingsForm.terminal_theme" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
+        <label for="app-56" class="mt-3 block text-xs uppercase text-slate-500">Terminal theme</label>
+        <select id="app-56" v-model="settingsForm.terminal_theme" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
           <option value="default">Default dark</option>
           <option value="light">Light</option>
           <option value="solarized">Solarized</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Terminal font</label>
-        <input v-model="settingsForm.terminal_font_family" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Font size</label>
-        <input v-model.number="settingsForm.terminal_font_size" type="number" min="8" max="32" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Accent colour</label>
+        <label for="app-57" class="mt-3 block text-xs uppercase text-slate-500">Terminal font</label>
+        <input id="app-57" v-model="settingsForm.terminal_font_family" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="app-58" class="mt-3 block text-xs uppercase text-slate-500">Font size</label>
+        <input id="app-58" v-model.number="settingsForm.terminal_font_size" type="number" min="8" max="32" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="app-59" class="mt-3 block text-xs uppercase text-slate-500">Accent colour</label>
         <div class="mt-1 flex items-center gap-2">
-          <input
+          <label for="accent-picker" class="sr-only">Pick accent colour</label>
+          <input id="accent-picker"
             type="color"
+            aria-label="Pick accent colour"
             :value="normalizeAccent(settingsForm.accent_color)"
             class="h-9 w-12 cursor-pointer rounded border border-slate-700 bg-surface-overlay"
             @input="onAccentPicker"
           />
-          <input
+          <input id="app-59"
             v-model="settingsForm.accent_color"
             class="min-w-0 flex-1 rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 font-mono text-sm"
             placeholder="#1ebe8a"
@@ -3065,11 +3069,11 @@ async function deleteIdentityRow(id: string) {
           </button>
         </div>
         <template v-if="appMode === 'desktop' || appSettings?.mode === 'desktop'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Sync server URL</label>
-          <input v-model="settingsForm.sync_url" placeholder="https://vantage.example" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-60" class="mt-3 block text-xs uppercase text-slate-500">Sync server URL</label>
+          <input id="app-60" v-model="settingsForm.sync_url" placeholder="https://vantage.example" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
           <p class="mt-1 text-[11px] text-slate-500">Optional. Leave blank to use this app by itself. Set this to a vantaged URL to sync inventory and shared files. Shared files live in this app's data folder. RDP through a remote guacd uses vantaged's shared folder so the guest matches the web UI.</p>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Sync API key</label>
-          <input v-model="settingsForm.sync_api_key" type="password" :placeholder="appSettings?.sync_api_key_set ? 'Set (leave blank to keep)' : 'Paste API key from vantaged'" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="app-61" class="mt-3 block text-xs uppercase text-slate-500">Sync API key</label>
+          <input id="app-61" v-model="settingsForm.sync_api_key" type="password" :placeholder="appSettings?.sync_api_key_set ? 'Set (leave blank to keep)' : 'Paste API key from vantaged'" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
           <p class="mt-2 text-xs text-slate-400">
             Status:
             <span :class="syncStatus?.last_error && syncStatus.last_error_at && (!syncStatus.last_success_at || syncStatus.last_error_at > syncStatus.last_success_at) ? 'text-red-400' : 'text-slate-300'">
@@ -3110,12 +3114,12 @@ async function deleteIdentityRow(id: string) {
         </div>
         <div class="mt-6 border-t border-slate-800 pt-4">
           <h3 class="text-sm font-medium text-white">Change password</h3>
-          <label class="mt-3 block text-xs uppercase text-slate-500">Current password</label>
-          <input v-model="passwordForm.current" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="current-password" />
-          <label class="mt-3 block text-xs uppercase text-slate-500">New password</label>
-          <input v-model="passwordForm.next" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="new-password" />
-          <label class="mt-3 block text-xs uppercase text-slate-500">Confirm new password</label>
-          <input v-model="passwordForm.confirm" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="new-password" />
+          <label for="app-62" class="mt-3 block text-xs uppercase text-slate-500">Current password</label>
+          <input id="app-62" v-model="passwordForm.current" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="current-password" />
+          <label for="app-63" class="mt-3 block text-xs uppercase text-slate-500">New password</label>
+          <input id="app-63" v-model="passwordForm.next" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="new-password" />
+          <label for="app-64" class="mt-3 block text-xs uppercase text-slate-500">Confirm new password</label>
+          <input id="app-64" v-model="passwordForm.confirm" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" autocomplete="new-password" />
           <p v-if="passwordErr" class="mt-2 text-sm text-red-400">{{ passwordErr }}</p>
           <button
             type="button"

@@ -20,6 +20,12 @@ button:not(:disabled) {
   @apply hover:cursor-pointer;
 }
 
+button.guac-display,
+button.guac-display:hover,
+button.guac-display * {
+  cursor: none !important;
+}
+
 .bg-surface {
   background-color: transparent;
 }

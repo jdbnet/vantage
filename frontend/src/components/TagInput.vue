@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 const props = defineProps<{
   modelValue: string;
   suggestions: string[];
+  id?: string;
 }>();
 
 const emit = defineEmits<{
@@ -71,6 +72,7 @@ function onBlur() {
 <template>
   <div class="relative">
     <input
+      :id="id"
       :value="modelValue"
       placeholder="buildagents, prod"
       autocomplete="off"

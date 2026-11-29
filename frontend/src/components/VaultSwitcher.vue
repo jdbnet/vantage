@@ -280,12 +280,11 @@ async function destroyFiles() {
           @submit.prevent="submitName"
         >
           <h2 class="text-lg font-semibold text-white">{{ nameMode === "add" ? "Add vault" : "Rename vault" }}</h2>
-          <label class="mt-4 block text-xs uppercase text-slate-500">Name</label>
-          <input
+          <label for="vault-1" class="mt-4 block text-xs uppercase text-slate-500">Name</label>
+          <input id="vault-1"
             v-model="nameValue"
             maxlength="64"
             required
-            autofocus
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm text-white outline-none focus:border-accent focus:ring-1 focus:ring-accent"
           />
           <p v-if="err" class="mt-2 text-sm text-red-400">{{ err }}</p>

@@ -519,11 +519,17 @@ async function openPreview(e: SftpEntry) {
 
 const refreshedJobs = new Set<string>();
 
+function trimTrailingSeps(path: string): string {
+  let end = path.length;
+  while (end > 0 && (path[end - 1] === "/" || path[end - 1] === "\\")) end -= 1;
+  return path.slice(0, end);
+}
+
 function sameFolder(dest: FileTransfer["dest"], sys: Sys, folder: string): boolean {
   if (!dest || dest.system !== sys.kind) return false;
   if (dest.system === "sftp" && dest.conn_id !== sys.connId) return false;
-  const a = (dest.path || "").replace(/[/\\]+$/, "");
-  const b = (folder || "").replace(/[/\\]+$/, "");
+  const a = trimTrailingSeps(dest.path || "");
+  const b = trimTrailingSeps(folder || "");
   return a === b;
 }
 
@@ -708,7 +714,8 @@ onUnmounted(() => {
           <LayoutGrid v-if="!grid" class="h-3.5 w-3.5" />
           <List v-else class="h-3.5 w-3.5" />
         </button>
-        <select v-model="sortKey" class="rounded border border-slate-700 bg-surface px-2 py-1 text-xs">
+        <label for="fm-sort" class="sr-only">Sort</label>
+        <select id="fm-sort" v-model="sortKey" class="rounded border border-slate-700 bg-surface px-2 py-1 text-xs">
           <option value="name">Name</option>
           <option value="size">Size</option>
           <option value="mtime">Modified</option>
@@ -733,6 +740,7 @@ onUnmounted(() => {
           <input
             v-if="renameTarget === e.filename"
             v-model="newName"
+            aria-label="New name"
             class="w-full min-w-0 rounded-lg border border-slate-700 bg-surface px-1 py-0.5 text-center font-mono text-xs"
             @click.stop
             @keydown.enter.prevent="commitRename"
@@ -795,32 +803,33 @@ onUnmounted(() => {
     <div v-if="showRemoteForm" class="vantage-modal fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <form class="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl border border-slate-800 bg-surface-raised p-6 shadow-xl" @submit.prevent="saveRemote">
         <h2 class="text-lg font-semibold text-white">{{ remoteForm.id ? "Edit remote" : "Add remote" }}</h2>
-        <label class="mt-4 block text-xs uppercase text-slate-500">Name</label>
-        <input v-model="remoteForm.label" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
-        <label class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
-        <select v-model="remoteForm.protocol" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" @change="onRemoteProtocol">
+        <label for="fm-1" class="mt-4 block text-xs uppercase text-slate-500">Name</label>
+        <input id="fm-1" v-model="remoteForm.label" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="fm-2" class="mt-3 block text-xs uppercase text-slate-500">Protocol</label>
+        <select id="fm-2" v-model="remoteForm.protocol" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" @change="onRemoteProtocol">
           <option v-for="p in protocols" :key="p" :value="p">{{ p }}</option>
         </select>
-        <label class="mt-3 block text-xs uppercase text-slate-500">Host</label>
-        <input v-model="remoteForm.host" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+        <label for="fm-3" class="mt-3 block text-xs uppercase text-slate-500">Host</label>
+        <input id="fm-3" v-model="remoteForm.host" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         <template v-if="!portIsFixed(remoteForm.protocol)">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Port</label>
-          <input v-model.number="remoteForm.port" type="number" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="fm-4" class="mt-3 block text-xs uppercase text-slate-500">Port</label>
+          <input id="fm-4" v-model.number="remoteForm.port" type="number" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-if="remoteForm.protocol !== 'nfs'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Username</label>
-          <input v-model="remoteForm.username" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="fm-5" class="mt-3 block text-xs uppercase text-slate-500">Username</label>
+          <input id="fm-5" v-model="remoteForm.username" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-if="remoteForm.protocol === 'sftp'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Authentication</label>
-          <select v-model="remoteForm.sftp_key_auth" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
+          <label for="fm-6" class="mt-3 block text-xs uppercase text-slate-500">Authentication</label>
+          <select id="fm-6" v-model="remoteForm.sftp_key_auth" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm">
             <option :value="false">Password</option>
             <option :value="true">Private key</option>
           </select>
         </template>
         <template v-if="remoteForm.protocol !== 'nfs'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">{{ remoteForm.sftp_key_auth ? "Private key" : "Password" }}</label>
-          <textarea
+          <label v-if="remoteForm.sftp_key_auth" for="fm-7" class="mt-3 block text-xs uppercase text-slate-500">Private key</label>
+          <label v-else for="fm-secret" class="mt-3 block text-xs uppercase text-slate-500">Password</label>
+          <textarea id="fm-7"
             v-if="remoteForm.sftp_key_auth"
             v-model="remoteForm.secret"
             rows="6"
@@ -829,6 +838,7 @@ onUnmounted(() => {
           ></textarea>
           <input
             v-else
+            id="fm-secret"
             v-model="remoteForm.secret"
             type="password"
             class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm"
@@ -836,16 +846,16 @@ onUnmounted(() => {
           />
         </template>
         <template v-if="remoteForm.protocol === 'sftp' && remoteForm.sftp_key_auth">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Key passphrase</label>
-          <input v-model="remoteForm.passphrase" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="fm-8" class="mt-3 block text-xs uppercase text-slate-500">Key passphrase</label>
+          <input id="fm-8" v-model="remoteForm.passphrase" type="password" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-if="remoteForm.protocol === 's3' || remoteForm.protocol === 'smb' || remoteForm.protocol === 'nfs' || remoteForm.protocol === 'sftp'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">{{ bucketLabel }}</label>
-          <input v-model="remoteForm.bucket" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
+          <label for="fm-9" class="mt-3 block text-xs uppercase text-slate-500">{{ bucketLabel }}</label>
+          <input id="fm-9" v-model="remoteForm.bucket" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" />
         </template>
         <template v-if="remoteForm.protocol === 's3'">
-          <label class="mt-3 block text-xs uppercase text-slate-500">Region</label>
-          <input v-model="remoteForm.region" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" placeholder="us-east-1" />
+          <label for="fm-10" class="mt-3 block text-xs uppercase text-slate-500">Region</label>
+          <input id="fm-10" v-model="remoteForm.region" class="mt-1 w-full rounded border border-slate-700 bg-surface-overlay px-2 py-1.5 text-sm" placeholder="us-east-1" />
           <label class="mt-3 flex items-center gap-2 text-sm">
             <input v-model="remoteForm.path_style" type="checkbox" />
             Path-style URLs (R2 and other S3-compatible stores)
