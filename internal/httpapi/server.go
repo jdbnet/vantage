@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/gorilla/websocket"
 	"github.com/jdbnet/vantage/internal/auth"
-	"github.com/jdbnet/vantage/internal/explorer"
 	"github.com/jdbnet/vantage/internal/cryptox"
+	"github.com/jdbnet/vantage/internal/explorer"
 	"github.com/jdbnet/vantage/internal/model"
 	"github.com/jdbnet/vantage/internal/sshx"
 	"github.com/jdbnet/vantage/internal/store"
@@ -45,14 +47,17 @@ type Deps struct {
 type Server struct {
 	d         Deps
 	mux       *http.ServeMux
+	logged    http.Handler
 	upgr      websocket.Upgrader
 	quick     quickBook
 	transfers *transferBook
 	remotes   *remotePool
 	openHook  func(fileEnd, bool) (explorer.Explorer, func(), error)
+	closing   atomic.Bool
+	closeOnce sync.Once
 }
 
-func New(d Deps) http.Handler {
+func New(d Deps) *Server {
 	s := &Server{
 		d: d,
 		upgr: websocket.Upgrader{
@@ -192,7 +197,42 @@ func New(d Deps) http.Handler {
 		_ = f.Close()
 		fileServer.ServeHTTP(w, r)
 	})
-	return s.withLogs(mux)
+	s.logged = s.withLogs(mux)
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s == nil || s.logged == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if s.closing.Load() {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	s.logged.ServeHTTP(w, r)
+}
+
+func (s *Server) MarkClosing() {
+	if s == nil {
+		return
+	}
+	s.closing.Store(true)
+}
+
+func (s *Server) Close() {
+	if s == nil {
+		return
+	}
+	s.closeOnce.Do(func() {
+		s.MarkClosing()
+		if s.transfers != nil {
+			s.transfers.cancelAll()
+		}
+		if s.remotes != nil {
+			s.remotes.close()
+		}
+	})
 }
 
 type ctxKey int

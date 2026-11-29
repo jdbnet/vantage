@@ -172,6 +172,21 @@ function browseParams(folderId: string | null, q: string): string {
   return p.toString();
 }
 
+export interface VaultInfo {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export interface VaultState {
+  ok: boolean;
+  vault: VaultInfo;
+  vaults: VaultInfo[];
+  needs_setup: boolean;
+  accent_color: string;
+  switched: boolean;
+}
+
 export const api = {
   async me(): Promise<{
     logged_in: boolean;
@@ -194,6 +209,52 @@ export const api = {
     }>(res);
     setWsListen(data.listen || "", data.mode);
     return data;
+  },
+
+  async listVaults(): Promise<VaultInfo[]> {
+    const res = await apiFetch("/api/vaults", { credentials: "include" });
+    const data = await handle<{ vaults: VaultInfo[] }>(res);
+    return data.vaults ?? [];
+  },
+
+  async createVault(name: string): Promise<VaultState> {
+    const res = await apiFetch("/api/vaults", {
+      method: "POST",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify({ name }),
+    });
+    return handle<VaultState>(res);
+  },
+
+  async switchVault(id: string): Promise<VaultState> {
+    const res = await apiFetch("/api/vaults/switch", {
+      method: "POST",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify({ id }),
+    });
+    return handle<VaultState>(res);
+  },
+
+  async renameVault(id: string, name: string): Promise<VaultState> {
+    const res = await apiFetch(`/api/vaults/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify({ name }),
+    });
+    return handle<VaultState>(res);
+  },
+
+  async removeVault(id: string, deleteFiles: boolean): Promise<VaultState> {
+    const res = await apiFetch(`/api/vaults/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify({ delete_files: deleteFiles }),
+    });
+    return handle<VaultState>(res);
   },
 
   async setup(username: string, password: string): Promise<void> {

@@ -30,7 +30,7 @@ type Core struct {
 	Version    string
 	mu         sync.RWMutex
 	box        *cryptox.Box
-	handler    http.Handler
+	handler    *httpapi.Server
 	syncClient *syncx.Client
 	closed     sync.Once
 }
@@ -81,12 +81,27 @@ func Open(dataDir, mode, listen string, cookieSecure bool) (*Core, error) {
 func (c *Core) Close() error {
 	var err error
 	c.closed.Do(func() {
-		log.Printf("core closing mode=%s", c.Mode)
-		if c.syncClient != nil {
-			c.syncClient.Stop()
+		log.Printf("core closing mode=%s data=%s", c.Mode, c.DataDir)
+		c.mu.Lock()
+		h := c.handler
+		sc := c.syncClient
+		c.syncClient = nil
+		c.mu.Unlock()
+		if h != nil {
+			h.MarkClosing()
 		}
-		c.Conns.CloseAll()
-		err = c.Store.Close()
+		if sc != nil {
+			sc.Stop()
+		}
+		if c.Conns != nil {
+			c.Conns.CloseAll()
+		}
+		if h != nil {
+			h.Close()
+		}
+		if c.Store != nil {
+			err = c.Store.Close()
+		}
 	})
 	return err
 }

@@ -28,6 +28,7 @@ type remotePool struct {
 	dial  func(explorer.Config) (explorer.Explorer, error)
 	load  func(string) (explorer.Config, error)
 	stop  chan struct{}
+	once  sync.Once
 }
 
 type remoteConn struct {
@@ -213,4 +214,20 @@ func (p *remotePool) acquire(id string, dedicated bool) (explorer.Explorer, func
 		}
 	}
 	return c.exp, release, nil
+}
+
+func (p *remotePool) close() {
+	if p == nil {
+		return
+	}
+	p.once.Do(func() { close(p.stop) })
+	p.mu.Lock()
+	items := p.items
+	p.items = map[string]*remoteConn{}
+	p.mu.Unlock()
+	for _, c := range items {
+		if c != nil && c.exp != nil {
+			_ = c.exp.Disconnect()
+		}
+	}
 }

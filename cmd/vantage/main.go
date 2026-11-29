@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/jdbnet/vantage/internal/appcore"
+	"github.com/jdbnet/vantage/internal/vaults"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -15,17 +15,16 @@ import (
 func main() {
 	maybeSelfInstall()
 
-	dataDir := desktopDataDir()
-	core, err := appcore.Open(dataDir, "desktop", "127.0.0.1:7688", false)
+	home := desktopDataDir()
+	mgr, err := vaults.Open(home)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer core.Close()
-	core.StartSyncClient()
+	defer mgr.Close()
 
 	go func() {
-		log.Printf("vantage desktop API on %s (data %s)", core.Listen, dataDir)
-		if err := http.ListenAndServe(core.Listen, core.Handler()); err != nil {
+		log.Printf("vantage desktop API on %s (home %s, data %s)", mgr.Listen(), home, mgr.DataDir())
+		if err := http.ListenAndServe(mgr.Listen(), mgr); err != nil {
 			log.Printf("local http: %v", err)
 		}
 	}()
@@ -38,10 +37,10 @@ func main() {
 			application.NewService(desktop),
 		},
 		Assets: application.AssetOptions{
-			Handler: core.Handler(),
+			Handler: mgr,
 		},
 		OnShutdown: func() {
-			_ = core.Close()
+			_ = mgr.Close()
 		},
 	})
 

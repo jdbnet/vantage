@@ -52,6 +52,16 @@ The Linux builds need GTK 3 and WebKitGTK 4.1. The bare binary copies itself to 
 
 On first launch, create the operator account, then add identities and hosts.
 
+## Vaults
+
+The desktop app can keep more than one vault. Each vault has its own inventory, operator account, settings, and shared files. Guacd, the accent colour, terminal settings, and the vantaged sync URL belong to the vault that is open.
+
+The data directory you already use stays the default vault. Existing files are not moved. Other vaults are folders under `vaults/` in that directory. `vaults.json` in the same directory records the list and which vault is active. `VANTAGE_DATA_DIR` still selects this home directory only.
+
+The vault control at the bottom of the hosts sidebar, and on the sign-in screen, can switch, add, rename, or remove a vault. Removing a vault takes it off the list. Deleting its files needs a second confirmation. The last vault cannot be removed. Switching closes open sessions and file transfers.
+
+vantaged is still one data directory per process.
+
 ## VNC and RDP
 
 VNC and RDP require [guacd](https://guacamole.apache.org/doc/gug/guacamole-docker.html). Vantage does not ship it. Set **guacd address** in Settings (`host:4822`).

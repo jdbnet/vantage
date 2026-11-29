@@ -13,9 +13,11 @@ import {
   type HostProtocol,
   type Settings as AppSettings,
   type SyncStatus,
+  type VaultState,
   withAuthQuery,
 } from "@/api";
 import LoginForm from "@/components/LoginForm.vue";
+import VaultSwitcher from "@/components/VaultSwitcher.vue";
 import TabContent from "@/components/TabContent.vue";
 import FileManager from "@/components/FileManager.vue";
 import TagInput from "@/components/TagInput.vue";
@@ -742,7 +744,6 @@ onMounted(async () => {
 });
 
 async function onLoggedIn() {
-  loggedIn.value = true;
   try {
     const m = await api.me();
     if (m.mode) appMode.value = m.mode;
@@ -750,8 +751,83 @@ async function onLoggedIn() {
   } catch {
     /* still load inventory */
   }
+  loggedIn.value = true;
   await refreshData();
   startHostPingLoop();
+}
+
+async function vaultHasOpenWork(): Promise<boolean> {
+  if (
+    tabs.value.length > 0 ||
+    Object.keys(popouts.value).length > 0 ||
+    showFileManager.value ||
+    showSftpPanel.value
+  ) {
+    return true;
+  }
+  try {
+    const transfers = await api.listTransfers();
+    return transfers.some((t) => t.state === "running" || t.state === "waiting");
+  } catch {
+    return false;
+  }
+}
+
+function releaseVaultWork() {
+  closeAllPopouts();
+  tabs.value = [];
+  activePanes.value = [];
+  sshSessions.value = [];
+  showFileManager.value = false;
+  showSftpPanel.value = false;
+  showSettings.value = false;
+}
+
+function resetSettingsForm() {
+  settingsForm.value = {
+    listen_addr: "",
+    guacd_addr: "",
+    shared_files_dir: "",
+    guacd_drive_path: "",
+    terminal_theme: "default",
+    terminal_font_family: "DM Mono, ui-monospace, monospace",
+    terminal_font_size: 14,
+    accent_color: DEFAULT_ACCENT,
+    sync_url: "",
+    sync_api_key: "",
+    audit_log_enabled: false,
+  };
+}
+
+function onVaultSwitched(state: VaultState) {
+  applyAccent(state.accent_color);
+  releaseVaultWork();
+  showIdentityForm.value = false;
+  showIdentities.value = false;
+  showEditIdentity.value = false;
+  showHostForm.value = false;
+  showQuick.value = false;
+  showFolderForm.value = false;
+  showEditHost.value = false;
+  showEditFolder.value = false;
+  showAuditLog.value = false;
+  showApiKeys.value = false;
+  showSnippetsMenu.value = false;
+  showSnippetForm.value = false;
+  allHosts.value = [];
+  allFolders.value = [];
+  allTags.value = [];
+  browseFolders.value = [];
+  browseHosts.value = [];
+  breadcrumb.value = [];
+  identities.value = [];
+  snippets.value = [];
+  appSettings.value = null;
+  hostUp.value = {};
+  resetSettingsForm();
+  stopHostPingLoop();
+  stopSyncStatusLoop();
+  loggedIn.value = false;
 }
 
 async function logout() {
@@ -1872,6 +1948,13 @@ async function deleteIdentityRow(id: string) {
                 : "Empty folder - add a host or subfolder."
             }}
           </p>
+        </div>
+        <div v-if="appMode === 'desktop'" class="shrink-0 border-t border-white/10 p-2">
+          <VaultSwitcher
+            :has-open-work="vaultHasOpenWork"
+            :release-work="releaseVaultWork"
+            @switched="onVaultSwitched"
+          />
         </div>
       </aside>
       <main class="flex min-h-0 min-w-0 flex-1 flex-col">

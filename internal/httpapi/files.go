@@ -241,6 +241,21 @@ func (b *transferBook) cancel(id string) bool {
 	return true
 }
 
+func (b *transferBook) cancelAll() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	jobs := make([]*transferJob, 0, len(b.jobs))
+	for _, j := range b.jobs {
+		jobs = append(jobs, j)
+	}
+	b.mu.Unlock()
+	for _, j := range jobs {
+		j.stop("cancelled")
+	}
+}
+
 func (b *transferBook) cancelConn(connID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

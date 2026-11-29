@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { api } from "@/api";
+import { api, type VaultState } from "@/api";
+import VaultSwitcher from "@/components/VaultSwitcher.vue";
 import { applyAccent } from "@/theme";
 
 const emit = defineEmits<{ loggedIn: [] }>();
@@ -11,11 +12,13 @@ const err = ref("");
 const busy = ref(false);
 const needsSetup = ref(false);
 const checking = ref(true);
+const desktop = ref(false);
 
 onMounted(async () => {
   try {
     const m = await api.me();
     needsSetup.value = Boolean(m.needs_setup);
+    desktop.value = m.mode === "desktop";
     applyAccent(m.accent_color);
   } catch {
     needsSetup.value = false;
@@ -23,6 +26,24 @@ onMounted(async () => {
     checking.value = false;
   }
 });
+
+async function onVaultSwitched(state: VaultState) {
+  checking.value = true;
+  username.value = "";
+  password.value = "";
+  err.value = "";
+  try {
+    const m = await api.me();
+    needsSetup.value = Boolean(m.needs_setup);
+    desktop.value = m.mode === "desktop";
+    applyAccent(m.accent_color || state.accent_color);
+  } catch {
+    needsSetup.value = Boolean(state.needs_setup);
+    applyAccent(state.accent_color);
+  } finally {
+    checking.value = false;
+  }
+}
 
 async function submit() {
   err.value = "";
@@ -44,7 +65,8 @@ async function submit() {
 
 <template>
   <div class="flex min-h-screen items-center justify-center bg-surface p-6">
-    <div class="w-full max-w-md rounded-lg border border-slate-800 bg-surface-raised p-8 shadow-xl">
+    <div class="w-full max-w-md">
+      <div class="rounded-lg border border-slate-800 bg-surface-raised p-8 shadow-xl">
       <h1 class="font-sans text-2xl font-semibold tracking-tight text-white">Vantage</h1>
       <p class="mt-1 text-sm text-slate-400">
         {{
@@ -85,6 +107,8 @@ async function submit() {
           {{ busy ? "Working…" : needsSetup ? "Create account" : "Sign in" }}
         </button>
       </form>
+      </div>
+      <VaultSwitcher v-if="desktop" class="mt-3" @switched="onVaultSwitched" />
     </div>
   </div>
 </template>
