@@ -68,8 +68,41 @@ function notifyFullscreenChange() {
   emit("fullscreen-change", isFullscreen.value);
 }
 
+function typeIntoGuac(text: string) {
+  if (!guacClient) return;
+  const press = (keysym: number) => {
+    guacClient?.sendKeyEvent(1, keysym);
+    guacClient?.sendKeyEvent(0, keysym);
+  };
+  const chars = Array.from(text);
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === "\r") {
+      if (chars[i + 1] === "\n") i += 1;
+      press(0xff0d);
+      continue;
+    }
+    if (ch === "\n") {
+      press(0xff0d);
+      continue;
+    }
+    if (ch === "\t") {
+      press(0xff09);
+      continue;
+    }
+    const code = ch.codePointAt(0);
+    if (code === undefined) continue;
+    press(code <= 0xff ? code : 0x01000000 + code);
+  }
+  guacEl.value?.focus({ preventScroll: true });
+}
+
 defineExpose({
   sendData: (data: string) => {
+    if (!isSSH()) {
+      typeIntoGuac(data);
+      return;
+    }
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(new TextEncoder().encode(data));
     }
