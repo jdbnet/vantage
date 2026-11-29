@@ -3009,9 +3009,10 @@ async function deleteIdentityRow(id: string) {
       class="vantage-modal fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     >
       <form
-        class="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl border border-slate-800 bg-surface-raised p-6 shadow-xl"
+        class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-800 bg-surface-raised p-6 shadow-xl"
         @submit.prevent="submitSettings"
       >
+        <div class="min-h-0 flex-1 overflow-y-auto">
         <h2 class="text-lg font-semibold text-white">Settings</h2>
         <p class="mt-1 text-xs text-slate-500">All configuration is stored on this node.</p>
         <template v-if="appMode !== 'desktop' && appSettings?.mode !== 'desktop'">
@@ -3125,12 +3126,15 @@ async function deleteIdentityRow(id: string) {
             {{ passwordBusy ? "Updating…" : "Update password" }}
           </button>
         </div>
-        <p v-if="settingsErr" class="mt-3 text-sm text-red-400">{{ settingsErr }}</p>
-        <div class="mt-6 flex justify-end gap-2">
-          <button type="button" class="rounded-lg px-4 py-2 text-sm text-slate-400 hover:bg-slate-800" @click="showSettings = false">Cancel</button>
-          <button type="submit" :disabled="settingsBusy" class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-slate-950">
-            {{ settingsBusy ? "Saving…" : "Save" }}
-          </button>
+        </div>
+        <div class="mt-4 shrink-0 border-t border-slate-800 pt-4">
+          <p v-if="settingsErr" class="mb-3 text-sm text-red-400">{{ settingsErr }}</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="rounded-lg px-4 py-2 text-sm text-slate-400 hover:bg-slate-800" @click="showSettings = false">Cancel</button>
+            <button type="submit" :disabled="settingsBusy" class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-slate-950">
+              {{ settingsBusy ? "Saving…" : "Save" }}
+            </button>
+          </div>
         </div>
       </form>
     </div>
