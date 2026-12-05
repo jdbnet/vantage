@@ -16,7 +16,7 @@ require (
 	github.com/studio-b12/gowebdav v0.13.0
 	github.com/vmware/go-nfs-client v0.0.0-20190605212624-d43b92724c1b
 	github.com/wailsapp/wails/v3 v3.1.0
-	github.com/wwt/guac v1.3.2
+	github.com/wwt/guac v1.4.0
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.63.0
 )
