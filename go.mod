@@ -17,7 +17,7 @@ require (
 	github.com/vmware/go-nfs-client v0.0.0-20190605212624-d43b92724c1b
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/wwt/guac v1.3.2
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.63.0
 )
 
