@@ -96,7 +96,10 @@ func buildConfig(p Params) *guac.Config {
 	if p.Protocol == "rdp" {
 		// GFX/H.264 often paints the Windows logon UI then leaves the desktop black
 		// in the HTML5 client. Bitmap updates remain visible after Duo.
+		// guacd 1.5 and earlier read enable-gfx. guacd 1.6 renamed it to
+		// disable-gfx and defaults the pipeline on, which ignores enable-gfx.
 		cfg.Parameters["enable-gfx"] = "false"
+		cfg.Parameters["disable-gfx"] = "true"
 		cfg.Parameters["resize-method"] = "display-update"
 		cfg.Parameters["enable-wallpaper"] = "true"
 		cfg.Parameters["enable-theming"] = "true"
