@@ -1140,9 +1140,9 @@ function attachGuacInput(displayEl: HTMLElement) {
     guacClient?.sendMouseState(mouseState as never, true);
   };
   const display = guacClient?.getDisplay();
-  if (!display) return;
-  // The software cursor bitmap is already opaque by the time it reaches the
-  // page, which is the black square. Leave the Mac pointer in its place.
+  if (!display || !isMacDesktop()) return;
+  // On the Mac desktop web view the software cursor bitmap is opaque, which
+  // draws a black square. Other platforms keep Guacamole's cursor.
   display.showCursor(false);
 }
 
@@ -1643,6 +1643,7 @@ watch(
           type="button"
           aria-label="Remote display"
           class="guac-display flex h-full w-full items-center justify-center overflow-hidden border-0 bg-transparent p-0 outline-none"
+          :class="{ 'guac-mac-cursor': isMacDesktop() }"
           @keydown.enter.prevent
           @keydown.space.prevent
         />
