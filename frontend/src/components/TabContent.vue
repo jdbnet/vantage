@@ -1142,32 +1142,74 @@ function attachGuacInput(displayEl: HTMLElement) {
   const display = guacClient?.getDisplay();
   if (!display) return;
   display.showCursor(true);
-  // WebKit paints Guacamole's cursor copy operation with an opaque black
-  // matte. The arrow itself is light, so drop the black pixels after each
-  // cursor update.
+  // The remote cursor arrives as a rectangle whose transparent pixels are
+  // opaque black and touch the bitmap edge. Black ink inside the shape does
+  // not. Clear only the edge-connected black, and lift the canvas out of
+  // z-index -1 so WebKit actually shows the resulting alpha.
   display.oncursor = () => {
-    const stage = display.getElement().firstElementChild;
-    const cursorLayer = stage?.children[1];
-    const canvas = cursorLayer?.querySelector("canvas");
-    if (canvas instanceof HTMLCanvasElement) clearCursorMatte(canvas);
+    const cursor = cursorLayer(display);
+    if (!cursor) return;
+    showCursorLayer(cursor);
+    const canvas = cursor.querySelector("canvas");
+    if (canvas instanceof HTMLCanvasElement) clearEdgeMatte(canvas);
   };
 }
 
-function clearCursorMatte(canvas: HTMLCanvasElement) {
+function cursorLayer(display: { getElement(): HTMLElement }): HTMLElement | null {
+  const stage = display.getElement().firstElementChild;
+  const cursor = stage?.children[1];
+  return cursor instanceof HTMLElement ? cursor : null;
+}
+
+function showCursorLayer(cursor: HTMLElement) {
+  cursor.style.zIndex = "2";
+  cursor.style.overflow = "visible";
+  cursor.style.background = "transparent";
+  const canvas = cursor.querySelector("canvas");
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  canvas.style.zIndex = "1";
+  canvas.style.background = "transparent";
+}
+
+function clearEdgeMatte(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx || canvas.width === 0 || canvas.height === 0) return;
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = img.data;
-  let opaque = 0;
-  let black = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 16) continue;
-    opaque++;
-    if (px[i] < 8 && px[i + 1] < 8 && px[i + 2] < 8) black++;
+  const w = canvas.width;
+  const h = canvas.height;
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const matte = (i: number) => {
+    const o = i * 4;
+    return px[o] < 8 && px[o + 1] < 8 && px[o + 2] < 8;
+  };
+  const push = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const i = y * w + x;
+    if (seen[i] || !matte(i)) return;
+    seen[i] = 1;
+    stack.push(i);
+  };
+  for (let x = 0; x < w; x++) {
+    push(x, 0);
+    push(x, h - 1);
   }
-  if (opaque < 16 || black / opaque < 0.35) return;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i] < 8 && px[i + 1] < 8 && px[i + 2] < 8) px[i + 3] = 0;
+  for (let y = 0; y < h; y++) {
+    push(0, y);
+    push(w - 1, y);
+  }
+  if (stack.length === 0) return;
+  while (stack.length > 0) {
+    const i = stack.pop();
+    if (i === undefined) break;
+    px[i * 4 + 3] = 0;
+    const x = i % w;
+    const y = Math.floor(i / w);
+    push(x + 1, y);
+    push(x - 1, y);
+    push(x, y + 1);
+    push(x, y - 1);
   }
   const previous = ctx.globalCompositeOperation;
   ctx.globalCompositeOperation = "source-over";
