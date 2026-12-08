@@ -155,11 +155,16 @@ func currentWindow() (application.Window, error) {
 	if app == nil {
 		return nil, errors.New("desktop shell not ready")
 	}
-	win := app.Window.Current()
-	if win == nil {
-		return nil, errors.New("no active window")
+	if win := app.Window.Current(); win != nil {
+		return win, nil
 	}
-	return win, nil
+	// A binding fired while the web view is not the active window, which
+	// happens during Mac resize. Use the only window when there is one.
+	all := app.Window.GetAll()
+	if len(all) == 1 && all[0] != nil {
+		return all[0], nil
+	}
+	return nil, errors.New("no active window")
 }
 
 // WriteClipboard sets the host system clipboard to plain text.
