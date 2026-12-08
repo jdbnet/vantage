@@ -23,6 +23,10 @@ declare module "guacamole-common-js" {
         getScale(): number;
         scale(scale: number): void;
         onresize: ((width: number, height: number) => void) | null;
+        showCursor(shown?: boolean): void;
+        oncursor:
+          | ((canvas: HTMLCanvasElement, x: number, y: number) => void)
+          | null;
       };
       connect(data?: string): void;
       disconnect(): void;
@@ -40,6 +44,7 @@ declare module "guacamole-common-js" {
       onmousedown: ((s: unknown) => void) | null;
       onmouseup: ((s: unknown) => void) | null;
       onmousemove: ((s: unknown) => void) | null;
+      setCursor(canvas: HTMLCanvasElement, x: number, y: number): boolean;
     };
     Keyboard: new (el: Document | HTMLElement) => {
       onkeydown: ((keysym: number) => boolean) | null;

@@ -26,6 +26,12 @@ button.guac-display * {
   cursor: none !important;
 }
 
+button.guac-display.guac-mac-cursor,
+button.guac-display.guac-mac-cursor:hover,
+button.guac-display.guac-mac-cursor * {
+  cursor: default !important;
+}
+
 .bg-surface {
   background-color: transparent;
 }

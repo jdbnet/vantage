@@ -758,7 +758,9 @@ function startGuacPaste(keysym: number) {
 }
 
 function isMacDesktop(): boolean {
-  return isDesktopShell() && /Mac/i.test(navigator.userAgent);
+  const ua = navigator.userAgent || "";
+  if (/Windows|Linux|X11|CrOS/i.test(ua)) return false;
+  return isDesktopShell() && /Macintosh|Mac OS X/i.test(ua);
 }
 
 function runSessionPaste() {
@@ -1139,6 +1141,12 @@ function attachGuacInput(displayEl: HTMLElement) {
     armGuacInput();
     guacClient?.sendMouseState(mouseState as never, true);
   };
+  const display = guacClient?.getDisplay();
+  if (!display || !isMacDesktop()) return;
+  // On the Mac desktop web view the software cursor bitmap is opaque, which
+  // draws a black square. Windows and Linux keep Guacamole's cursor.
+  display.showCursor(false);
+  guacEl.value?.classList.add("guac-mac-cursor");
 }
 
 function connectGuac() {
@@ -1638,6 +1646,7 @@ watch(
           type="button"
           aria-label="Remote display"
           class="guac-display flex h-full w-full items-center justify-center overflow-hidden border-0 bg-transparent p-0 outline-none"
+          :class="{ 'guac-mac-cursor': isMacDesktop() }"
           @keydown.enter.prevent
           @keydown.space.prevent
         />
