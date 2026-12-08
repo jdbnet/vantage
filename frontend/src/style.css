@@ -23,9 +23,7 @@ button:not(:disabled) {
 button.guac-display,
 button.guac-display:hover,
 button.guac-display * {
-  /* cursor:none is ignored by the Linux web view, which leaves the host
-     pointer on top of Guacamole's cursor. A blank image hides it there. */
-  cursor: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7") 0 0, none !important;
+  cursor: none !important;
 }
 
 button.guac-display.guac-mac-cursor,
