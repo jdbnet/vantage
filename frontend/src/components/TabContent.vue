@@ -1140,10 +1140,16 @@ function attachGuacInput(displayEl: HTMLElement) {
     guacClient?.sendMouseState(mouseState as never, true);
   };
   const display = guacClient?.getDisplay();
-  if (!display || !isMacDesktop()) return;
+  if (!display) return;
+  if (!isMacDesktop()) {
+    display.showCursor(true);
+    displayEl.style.setProperty("cursor", "none", "important");
+    return;
+  }
   // On the Mac desktop web view the software cursor bitmap is opaque, which
   // draws a black square. Other platforms keep Guacamole's cursor.
   display.showCursor(false);
+  guacEl.value?.classList.add("guac-mac-cursor");
 }
 
 function connectGuac() {
