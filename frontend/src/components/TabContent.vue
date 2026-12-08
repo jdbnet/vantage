@@ -1139,6 +1139,40 @@ function attachGuacInput(displayEl: HTMLElement) {
     armGuacInput();
     guacClient?.sendMouseState(mouseState as never, true);
   };
+  const display = guacClient?.getDisplay();
+  if (!display) return;
+  display.showCursor(true);
+  // WebKit paints Guacamole's cursor copy operation with an opaque black
+  // matte. The arrow itself is light, so drop the black pixels after each
+  // cursor update.
+  display.oncursor = () => {
+    const stage = display.getElement().firstElementChild;
+    const cursorLayer = stage?.children[1];
+    const canvas = cursorLayer?.querySelector("canvas");
+    if (canvas instanceof HTMLCanvasElement) clearCursorMatte(canvas);
+  };
+}
+
+function clearCursorMatte(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx || canvas.width === 0 || canvas.height === 0) return;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = img.data;
+  let opaque = 0;
+  let black = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 16) continue;
+    opaque++;
+    if (px[i] < 8 && px[i + 1] < 8 && px[i + 2] < 8) black++;
+  }
+  if (opaque < 16 || black / opaque < 0.35) return;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i] < 8 && px[i + 1] < 8 && px[i + 2] < 8) px[i + 3] = 0;
+  }
+  const previous = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.putImageData(img, 0, 0);
+  ctx.globalCompositeOperation = previous;
 }
 
 function connectGuac() {
