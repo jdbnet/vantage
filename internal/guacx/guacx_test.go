@@ -58,6 +58,9 @@ func TestBuildConfigRDP(t *testing.T) {
 	if cfg.Parameters["enable-gfx"] != "false" {
 		t.Fatalf("enable-gfx=%q", cfg.Parameters["enable-gfx"])
 	}
+	if cfg.Parameters["disable-gfx"] != "true" {
+		t.Fatalf("disable-gfx=%q", cfg.Parameters["disable-gfx"])
+	}
 	if cfg.Parameters["resize-method"] != "display-update" {
 		t.Fatalf("resize-method=%q", cfg.Parameters["resize-method"])
 	}
@@ -92,6 +95,9 @@ func TestBuildConfigVNCOmitsRDPFlags(t *testing.T) {
 	cfg := buildConfig(Params{Protocol: "vnc", Hostname: "vnc.example", Port: 5900})
 	if _, ok := cfg.Parameters["enable-gfx"]; ok {
 		t.Fatal("vnc should not set enable-gfx")
+	}
+	if _, ok := cfg.Parameters["disable-gfx"]; ok {
+		t.Fatal("vnc should not set disable-gfx")
 	}
 	if cfg.Parameters["width"] != "1920" || cfg.Parameters["height"] != "1080" {
 		t.Fatalf("default size %#v", cfg.Parameters)
