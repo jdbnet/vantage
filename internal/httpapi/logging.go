@@ -91,7 +91,7 @@ func shouldLogRequest(r *http.Request, status int, d time.Duration) bool {
 		return true
 	}
 	switch path {
-	case "/api/me", "/api/inventory/head", "/api/sync/status", "/api/browse":
+	case "/api/me", "/api/health", "/api/inventory/head", "/api/sync/status", "/api/browse":
 		return false
 	}
 	if strings.HasPrefix(path, "/api/") {

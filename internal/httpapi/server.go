@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/jdbnet/vantage/internal/auth"
@@ -76,6 +78,7 @@ func New(d Deps) *Server {
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/me", s.handleMe)
+	mux.HandleFunc("GET /api/health", s.handleHealth)
 
 	mux.HandleFunc("GET /api/identities", s.auth("read:hosts", s.handleListIdentities))
 	mux.HandleFunc("POST /api/identities", s.auth("write:hosts", s.handleCreateIdentity))
@@ -402,6 +405,18 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"listen":            s.d.Listen,
 		"accent_color":      st.AccentColor,
 	})
+}
+
+// handleHealth is an unauthenticated liveness probe used by container
+// healthchecks; it verifies the HTTP server and the database are working.
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.d.Store.DB().PingContext(ctx); err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "database unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleListIdentities(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,13 @@ func TestShouldLogRequest(t *testing.T) {
 	if !shouldLogRequest(getMe, 500, 10*time.Millisecond) {
 		t.Fatal("failed me poll should log")
 	}
+	health := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	if shouldLogRequest(health, 200, 10*time.Millisecond) {
+		t.Fatal("fast health poll should be quiet")
+	}
+	if !shouldLogRequest(health, 503, 10*time.Millisecond) {
+		t.Fatal("failed health poll should log")
+	}
 	postHost := httptest.NewRequest(http.MethodPost, "/api/hosts", nil)
 	if !shouldLogRequest(postHost, 201, 10*time.Millisecond) {
 		t.Fatal("mutating api should log")
