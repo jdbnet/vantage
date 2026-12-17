@@ -33,6 +33,7 @@ import { addGuacKeySink, removeGuacKeySink, type GuacKeySink } from "@/guacKeybo
 import { desktopToggleFullscreen, desktopWindowIsFullscreen } from "@/desktopBridge";
 import {
   readClipboard,
+  readHostClipboard,
   rememberClipboard,
   sharedClipboardText,
   trimClipboardText,
@@ -163,7 +164,9 @@ let macFullscreenResize: (() => void) | null = null;
 let guacCtrlDown = false;
 let guacMetaDown = false;
 let guacPastePending = false;
+let guacSwallowPasteKeyup = false;
 let guacPasteKeysym = 0x76;
+let linuxPasteKeyup: ((ev: KeyboardEvent) => void) | null = null;
 let guacPasteFallbackTimer: number | null = null;
 let sessionClipboardKeyHandler: ((ev: KeyboardEvent) => void) | null = null;
 let sessionClipboardKeyDoc: Document | null = null;
@@ -523,6 +526,7 @@ function guacClipboardShortcutReady(target: EventTarget | null): boolean {
   if (!props.visible || isSSH()) return false;
   const wrap = guacEl.value;
   if (!wrap) return false;
+  if (target === guacClipboardEl.value && guacPastePending) return true;
   if (guacInputActive) return true;
   if (target instanceof Node && wrap.contains(target)) return true;
   const ae = sessionDoc().activeElement;
@@ -573,6 +577,8 @@ function onSshPaste(ev: ClipboardEvent) {
     rememberClipboard(fromEvent);
     ev.preventDefault();
     ev.stopImmediatePropagation();
+    // xterm also pastes on this event. Stop it here so Linux Ctrl+V is sent once.
+    if (isLinuxDesktop()) ev.stopPropagation();
     pasteSsh(fromEvent);
     return;
   }
@@ -710,12 +716,25 @@ function clearGuacPasteFallback() {
   }
 }
 
+function releaseGuacClipboardField() {
+  const el = guacClipboardEl.value;
+  if (!el) return;
+  el.value = "";
+  el.readOnly = true;
+}
+
 function finishGuacPaste(text: string, keysym: number) {
   if (!guacPastePending) return;
   clearGuacPasteFallback();
   guacPastePending = false;
+  releaseGuacClipboardField();
   if (text && text.length <= CLIPBOARD_MAX) {
     sendGuacClipboard(text);
+  }
+  // No host text: do not synthesize Ctrl+V. The guest would paste its own clipboard.
+  if (!text && isLinuxDesktop()) {
+    guacEl.value?.focus({ preventScroll: true });
+    return;
   }
   sessionWin().setTimeout(() => {
     sendGuacCtrlChord(keysym);
@@ -733,14 +752,73 @@ function armGuacClipboardCapture() {
 
 function scheduleGuacPasteFallback(keysym: number) {
   clearGuacPasteFallback();
+  const delay = isLinuxDesktop() ? 200 : 80;
   guacPasteFallbackTimer = window.setTimeout(() => {
     guacPasteFallbackTimer = null;
     if (!guacPastePending) return;
+    if (isLinuxDesktop()) {
+      void readHostClipboard(sessionWin()).then((text) => {
+        if (!guacPastePending) return;
+        finishGuacPaste(text, keysym);
+      });
+      return;
+    }
     const dumped = isDesktopShell()
       ? sharedClipboardText()
       : guacClipboardEl.value?.value || sharedClipboardText() || "";
     finishGuacPaste(dumped, keysym);
-  }, 80);
+  }, delay);
+}
+
+function clearLinuxPasteKeyup() {
+  if (!linuxPasteKeyup) return;
+  window.removeEventListener("keyup", linuxPasteKeyup, true);
+  linuxPasteKeyup = null;
+}
+
+function armLinuxGuacPasteTarget() {
+  const el = guacClipboardEl.value;
+  if (!el) return;
+  guacInputActive = true;
+  // Writable so WebKitGTK requests the Wayland clipboard for this Ctrl+V.
+  el.readOnly = false;
+  el.value = "";
+  el.focus({ preventScroll: true });
+}
+
+// Focus moves to the hidden field during keydown, so keyup lands there instead
+// of on the display. Release Ctrl from that event or the next key is a chord.
+function watchLinuxPasteKeyup() {
+  clearLinuxPasteKeyup();
+  let sawV = false;
+  let sawCtrl = false;
+  linuxPasteKeyup = (ev: KeyboardEvent) => {
+    if (ev.key.toLowerCase() === "v") {
+      sawV = true;
+      guacSwallowPasteKeyup = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    } else if (ev.key === "Control") {
+      sawCtrl = true;
+      guacCtrlDown = false;
+      guacClient?.sendKeyEvent(0, ev.location === 2 ? GUAC_CTRL_R : GUAC_CTRL_L);
+      ev.stopPropagation();
+    } else {
+      return;
+    }
+    if (sawV && sawCtrl) clearLinuxPasteKeyup();
+  };
+  window.addEventListener("keyup", linuxPasteKeyup, true);
+}
+
+function startLinuxGuacPaste(keysym: number) {
+  if (guacPastePending) return;
+  guacPastePending = true;
+  guacSwallowPasteKeyup = true;
+  guacPasteKeysym = keysym;
+  armLinuxGuacPasteTarget();
+  watchLinuxPasteKeyup();
+  scheduleGuacPasteFallback(keysym);
 }
 
 function startGuacPaste(keysym: number) {
@@ -761,6 +839,11 @@ function isMacDesktop(): boolean {
   const ua = navigator.userAgent || "";
   if (/Windows|Linux|X11|CrOS/i.test(ua)) return false;
   return isDesktopShell() && /Macintosh|Mac OS X/i.test(ua);
+}
+
+function isLinuxDesktop(): boolean {
+  if (!isDesktopShell()) return false;
+  return /Linux|X11/i.test(navigator.userAgent || "");
 }
 
 function runSessionPaste() {
@@ -810,6 +893,13 @@ function onSessionClipboardKey(ev: KeyboardEvent) {
     if (isSSH()) {
       if (!sshTermActive(ev.target)) return;
     } else if (!guacClipboardShortcutReady(ev.target)) {
+      return;
+    }
+    // Wayland grants clipboard access only to the paste that follows Ctrl+V.
+    // preventDefault here cancels that event, so the GTK read runs too late and
+    // returns nothing. Leave the key alone and take the text from the paste event.
+    if (isLinuxDesktop()) {
+      if (!isSSH()) startLinuxGuacPaste(GUAC_KEY_V);
       return;
     }
     ev.preventDefault();
@@ -909,10 +999,12 @@ function onGuacPaste(ev: ClipboardEvent) {
   ev.preventDefault();
   if (text) rememberClipboard(text);
   if (guacPastePending) {
+    if (isLinuxDesktop() && !text) return;
+    ev.stopPropagation();
     finishGuacPaste(text, guacPasteKeysym);
     return;
   }
-  if (isDesktopShell()) {
+  if (isDesktopShell() && !isLinuxDesktop()) {
     // macOS routes Cmd+V through paste: / Edit menu, not keydown on the canvas.
     if (isMacDesktop()) {
       startGuacPaste(GUAC_KEY_V);
@@ -958,7 +1050,9 @@ function disposeGuacInput() {
   }
   guacOutsideDoc = null;
   clearGuacPasteFallback();
+  clearLinuxPasteKeyup();
   guacPastePending = false;
+  guacSwallowPasteKeyup = false;
   guacCtrlDown = false;
   guacMetaDown = false;
   guacInputActive = false;
@@ -1095,6 +1189,10 @@ function attachGuacInput(displayEl: HTMLElement) {
           return;
         }
         if (isGuacV(keysym) && guacCtrlDown) {
+          if (isLinuxDesktop()) {
+            startLinuxGuacPaste(keysym);
+            return true;
+          }
           if (!isDesktopShell()) {
             startGuacPaste(keysym);
           }
@@ -1112,7 +1210,10 @@ function attachGuacInput(displayEl: HTMLElement) {
           guacMetaDown = false;
           return;
         }
-        if (isGuacV(keysym) && guacPastePending) return;
+        if (isGuacV(keysym) && (guacPastePending || guacSwallowPasteKeyup)) {
+          guacSwallowPasteKeyup = false;
+          return;
+        }
         if (isGuacC(keysym) && guacCtrlDown) return;
         if (guacMetaDown) return;
         guacClient?.sendKeyEvent(0, keysym);
@@ -1384,6 +1485,9 @@ function createSshTerminal() {
         return false;
       }
       if (key === "v") {
+        if (isLinuxDesktop()) {
+          return false;
+        }
         if (isDesktopShell()) {
           return true;
         }

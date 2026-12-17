@@ -53,13 +53,19 @@ async function writeNativeClipboard(win: Window, text: string): Promise<void> {
   }
 }
 
-export async function readClipboard(win: Window): Promise<string> {
+// readHostClipboard reads the host clipboard and ignores text this app stored
+// while copying from the guest. On Linux/Wayland a failed read must not fall
+// back to that cache, or a host paste replays the guest clipboard.
+export async function readHostClipboard(win: Window): Promise<string> {
   const text = await readNativeClipboard(win);
-  if (text) {
-    rememberClipboard(text);
-    return text;
-  }
-  return sharedText;
+  if (!text) return "";
+  rememberClipboard(text);
+  return text;
+}
+
+export async function readClipboard(win: Window): Promise<string> {
+  const text = await readHostClipboard(win);
+  return text || sharedText;
 }
 
 export async function writeClipboard(win: Window, text: string): Promise<void> {
