@@ -50,6 +50,7 @@ declare module "guacamole-common-js" {
       onkeydown: ((keysym: number) => boolean) | null;
       onkeyup: ((keysym: number) => boolean) | null;
       reset(): void;
+      release(keysym: number): void;
     };
     StringReader: new (stream: unknown) => {
       ontext: ((text: string) => void) | null;

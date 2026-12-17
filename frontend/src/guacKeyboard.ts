@@ -30,6 +30,10 @@ export function addGuacKeySink(el: HTMLElement, sink: GuacKeySink) {
   bindings.set(el, { keyboard, sink });
 }
 
+export function releaseGuacKey(el: HTMLElement, keysym: number) {
+  bindings.get(el)?.keyboard.release(keysym);
+}
+
 export function removeGuacKeySink(el: HTMLElement) {
   const b = bindings.get(el);
   if (!b) return;

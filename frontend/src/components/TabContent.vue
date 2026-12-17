@@ -29,7 +29,7 @@ import "@xterm/xterm/css/xterm.css";
 import SftpPanel from "./SftpPanel.vue";
 import Guacamole from "guacamole-common-js";
 import { Minimize2, Search, X } from "@lucide/vue";
-import { addGuacKeySink, removeGuacKeySink, type GuacKeySink } from "@/guacKeyboard";
+import { addGuacKeySink, releaseGuacKey, removeGuacKeySink, type GuacKeySink } from "@/guacKeyboard";
 import { desktopToggleFullscreen, desktopWindowIsFullscreen } from "@/desktopBridge";
 import {
   readClipboard,
@@ -793,15 +793,20 @@ function watchLinuxPasteKeyup() {
   let sawV = false;
   let sawCtrl = false;
   linuxPasteKeyup = (ev: KeyboardEvent) => {
+    const wrap = guacEl.value;
     if (ev.key.toLowerCase() === "v") {
       sawV = true;
-      guacSwallowPasteKeyup = false;
+      if (wrap) releaseGuacKey(wrap, guacPasteKeysym);
       ev.preventDefault();
       ev.stopPropagation();
     } else if (ev.key === "Control") {
       sawCtrl = true;
-      guacCtrlDown = false;
-      guacClient?.sendKeyEvent(0, ev.location === 2 ? GUAC_CTRL_R : GUAC_CTRL_L);
+      const keysym = ev.location === 2 ? GUAC_CTRL_R : GUAC_CTRL_L;
+      if (wrap) releaseGuacKey(wrap, keysym);
+      else {
+        guacCtrlDown = false;
+        guacClient?.sendKeyEvent(0, keysym);
+      }
       ev.stopPropagation();
     } else {
       return;
@@ -1166,6 +1171,13 @@ function attachGuacInput(displayEl: HTMLElement) {
       isActive: () =>
         guacDisplayFocused() && !isEditableTarget(sessionDoc().activeElement),
       keydown: (keysym: number) => {
+        if (isLinuxDesktop() && linuxPasteKeyup && isGuacV(keysym)) {
+          const held = guacEl.value;
+          // Defer so this still works when called from inside press(), which
+          // arms key repeat after onkeydown returns.
+          if (held) sessionWin().setTimeout(() => releaseGuacKey(held, keysym), 0);
+          return true;
+        }
         if (isGuacCtrl(keysym)) {
           guacCtrlDown = true;
           guacClient?.sendKeyEvent(1, keysym);
@@ -1191,6 +1203,10 @@ function attachGuacInput(displayEl: HTMLElement) {
         if (isGuacV(keysym) && guacCtrlDown) {
           if (isLinuxDesktop()) {
             startLinuxGuacPaste(keysym);
+            const held = guacEl.value;
+            // press() arms key repeat after this handler returns. Focus has moved,
+            // so the real keyup never reaches Guacamole and V would repeat.
+            if (held) sessionWin().setTimeout(() => releaseGuacKey(held, keysym), 0);
             return true;
           }
           if (!isDesktopShell()) {
