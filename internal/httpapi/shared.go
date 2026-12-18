@@ -193,6 +193,17 @@ func jailJoin(root, rel string) (string, error) {
 		}
 		return resolved, nil
 	}
+	// The target does not exist yet; its closest existing parent must be inside.
+	for dir := filepath.Dir(abs); strings.HasPrefix(dir, rootAbs+string(os.PathSeparator)); dir = filepath.Dir(dir) {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		if resolved != rootAbs && !strings.HasPrefix(resolved, rootAbs+string(os.PathSeparator)) {
+			return "", os.ErrInvalid
+		}
+		break
+	}
 	return abs, nil
 }
 
@@ -427,8 +438,11 @@ func (s *Server) handleSharedUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	defer dst.Close()
-	if _, err := io.Copy(dst, file); err != nil {
+	_, err = io.Copy(dst, file)
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -454,7 +468,7 @@ func (s *Server) handleSharedDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "not a file")
 		return
 	}
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+path.Base(abs)+"\"")
+	w.Header().Set("Content-Disposition", attachment(path.Base(abs)))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = io.Copy(w, f)
 }

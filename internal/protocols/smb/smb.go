@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	pathpkg "path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,12 +29,23 @@ func New(c explorer.Config) *SMBExplorer {
 	return &SMBExplorer{cfg: c, shares: make(map[string]*smb2.Share)}
 }
 
+// guard turns a panic in go-smb2 into an error. A malformed directory reply can
+// cause one (GO-2026-5051), which would otherwise take the whole process down.
+func guard(fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("smb: bad reply from server: %v", r)
+		}
+	}()
+	return fn()
+}
+
 func (e *SMBExplorer) Connect() error {
 	port := e.cfg.Port
 	if port == 0 {
 		port = 445
 	}
-	conn, err := net.Dial("tcp", fmt.Sprintf("%s:%d", e.cfg.Host, port))
+	conn, err := net.Dial("tcp", net.JoinHostPort(strings.Trim(e.cfg.Host, "[]"), strconv.Itoa(port)))
 	if err != nil {
 		return err
 	}
@@ -82,7 +96,9 @@ func (e *SMBExplorer) Disconnect() error {
 
 func (e *SMBExplorer) getShareAndPath(path string) (*smb2.Share, string, string, error) {
 	if e.defaultShare != nil {
-		if path == "" || path == "/" {
+		// go-smb2 rejects a leading separator.
+		path = strings.Trim(pathpkg.Clean("/"+filepath.ToSlash(path)), "/")
+		if path == "" {
 			path = "."
 		}
 		return e.defaultShare, strings.ReplaceAll(path, "/", "\\"), "", nil
@@ -114,7 +130,11 @@ func (e *SMBExplorer) getShareAndPath(path string) (*smb2.Share, string, string,
 
 func (e *SMBExplorer) ListDir(path string) ([]explorer.FileEntry, error) {
 	if e.defaultShare == nil && (path == "" || path == "/" || path == ".") {
-		shares, err := e.sess.ListSharenames()
+		var shares []string
+		err := guard(func() (err error) {
+			shares, err = e.sess.ListSharenames()
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +155,11 @@ func (e *SMBExplorer) ListDir(path string) ([]explorer.FileEntry, error) {
 		return nil, err
 	}
 
-	files, err := share.ReadDir(subpath)
+	var files []os.FileInfo
+	err = guard(func() (err error) {
+		files, err = share.ReadDir(subpath)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +228,7 @@ func (e *SMBExplorer) Delete(path string) error {
 	if err != nil {
 		return err
 	}
-	return share.RemoveAll(subpath)
+	return guard(func() error { return share.RemoveAll(subpath) })
 }
 
 func (e *SMBExplorer) Rename(src, dst string) error {
@@ -239,8 +263,10 @@ func (e *SMBExplorer) WriteFile(path string, r io.Reader, size int64) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = io.Copy(f, r)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	return err
 }
 

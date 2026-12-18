@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,17 +200,17 @@ func checkEnd(e *fileEnd) error {
 	}
 }
 
-func (b *transferBook) list() []transferJob {
+func (b *transferBook) list() []*transferJob {
 	b.prune()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := make([]transferJob, 0, len(b.jobs))
+	out := make([]*transferJob, 0, len(b.jobs))
 	for _, j := range b.jobs {
 		j.mu.Lock()
-		out = append(out, transferJob{
+		out = append(out, &transferJob{
 			ID: j.ID, State: j.State, Bytes: j.Bytes, Total: j.Total, Error: j.Error,
 			Conflict: j.Conflict, Policy: j.Policy, ApplyAll: j.ApplyAll,
-			Started: j.Started, Finished: j.Finished, Sources: j.Sources, Dest: j.Dest,
+			Started: j.Started, Finished: j.Finished, Sources: slices.Clone(j.Sources), Dest: j.Dest,
 		})
 		j.mu.Unlock()
 	}
@@ -393,7 +394,16 @@ func (j *transferJob) copyAll(s *Server) error {
 			j.addBytes(it.size)
 			continue
 		}
+		dst, err := j.fs(s, j.Dest, "dst")
+		if err != nil {
+			return err
+		}
+		_, statErr := dst.Stat(destPath)
 		if err := j.copyFile(s, it, destPath); err != nil {
+			// Do not leave half of a new file behind.
+			if os.IsNotExist(statErr) {
+				_ = dst.Delete(destPath)
+			}
 			return err
 		}
 	}
@@ -413,11 +423,18 @@ func (j *transferJob) fillHome(s *Server, e *fileEnd, role string) error {
 	}
 	st, err := exp.Stat("")
 	if err != nil || strings.TrimSpace(st.Path) == "" {
-		e.Path = "/"
+		j.setPath(e, "/")
 		return nil
 	}
-	e.Path = st.Path
+	j.setPath(e, st.Path)
 	return nil
+}
+
+// setPath fills in an end's path, which the listing reads while the job runs.
+func (j *transferJob) setPath(e *fileEnd, p string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	e.Path = p
 }
 
 func (j *transferJob) fs(s *Server, e fileEnd, role string) (explorer.Explorer, error) {
@@ -496,7 +513,6 @@ func (j *transferJob) addBytes(n int64) {
 
 type copyItem struct {
 	src     fileEnd
-	rel     string
 	base    string
 	destRel string
 	size    int64
@@ -553,7 +569,43 @@ func (j *transferJob) mkdirRel(s *Server, rel string) error {
 	if err != nil {
 		return err
 	}
-	return exp.MkDir(joinEnd(j.Dest, rel))
+	p := joinEnd(j.Dest, rel)
+	if err := exp.MkDir(p); err != nil {
+		// Merging into a folder that is already there is fine.
+		if st, statErr := exp.Stat(p); statErr == nil && st.IsDir {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *Server) sameFile(a, b fileEnd) bool {
+	if a.System != b.System {
+		return false
+	}
+	switch a.System {
+	case "local":
+		ai, aerr := os.Stat(a.Path)
+		bi, berr := os.Stat(b.Path)
+		return aerr == nil && berr == nil && os.SameFile(ai, bi)
+	case "sftp":
+		if a.ConnID != b.ConnID {
+			// Two tabs open on the same saved host.
+			if s.d.Conns == nil {
+				return false
+			}
+			x, y := s.d.Conns.Get(a.ConnID), s.d.Conns.Get(b.ConnID)
+			if x == nil || y == nil || x.HostID != y.HostID {
+				return false
+			}
+		}
+	default:
+		if a.ConnID != b.ConnID {
+			return false
+		}
+	}
+	return path.Clean("/"+a.Path) == path.Clean("/"+b.Path)
 }
 
 func (j *transferJob) destPath(s *Server, it copyItem) (string, error) {
@@ -578,6 +630,10 @@ func (j *transferJob) destPath(s *Server, it copyItem) (string, error) {
 	case "skip":
 		return "", nil
 	case "overwrite":
+		// Opening a file for writing truncates it, so never copy onto itself.
+		if s.sameFile(it.src, dest) {
+			return "", nil
+		}
 		return dest.Path, nil
 	case "rename":
 		return j.uniqueEnd(s, it.destRel)

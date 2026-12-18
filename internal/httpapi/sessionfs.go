@@ -201,8 +201,10 @@ func (e sessionFS) WriteFile(p string, r io.Reader, _ int64) error {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
 		_, err = io.Copy(f, r)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
 		return err
 	})
 }

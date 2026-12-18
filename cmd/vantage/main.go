@@ -49,12 +49,12 @@ func run() error {
 
 	go func() {
 		log.Printf("vantage desktop API on %s (home %s, data %s)", mgr.Listen(), home, mgr.DataDir())
-		if err := http.ListenAndServe(mgr.Listen(), mgr); err != nil {
+		if err := http.ListenAndServe(mgr.Listen(), vaults.LoopbackGuard(mgr)); err != nil {
 			log.Printf("local http: %v", err)
 		}
 	}()
 
-	desktop := NewDesktop()
+	desktop := NewDesktop(mgr.Listen())
 	app := application.New(application.Options{
 		Name:        "Vantage",
 		Description: "SSH, VNC, and RDP client",

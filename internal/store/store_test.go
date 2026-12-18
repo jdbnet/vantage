@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -390,5 +391,29 @@ func TestNormalizeAccentColor(t *testing.T) {
 	}
 	if _, ok := NormalizeAccentColor("#fff"); ok {
 		t.Fatal("expected 6-digit only")
+	}
+}
+
+func TestImportRestoresDeleted(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "vantage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	id, err := st.CreateSnippet("a", "ls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteSnippet(id); err != nil {
+		t.Fatal(err)
+	}
+	old := "2020-01-01T00:00:00Z"
+	payload, _ := json.Marshal(map[string]any{"id": id, "label": "a", "command": "ls", "updated_at": old})
+	if err := st.ImportApply(model.ChangeOp{Entity: "snippet", EntityID: id, Op: "upsert", UpdatedAt: old, Origin: "import", Payload: payload}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.ListSnippets()
+	if err != nil || len(got) != 1 {
+		t.Fatalf("snippets %d %v", len(got), err)
 	}
 }

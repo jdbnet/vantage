@@ -10,10 +10,13 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-type Desktop struct{}
+type Desktop struct {
+	// apiAddr is where this instance's local API listens.
+	apiAddr string
+}
 
-func NewDesktop() *Desktop {
-	return &Desktop{}
+func NewDesktop(apiAddr string) *Desktop {
+	return &Desktop{apiAddr: apiAddr}
 }
 
 // SaveFile shows the native save dialog and writes data to the chosen path.
@@ -51,7 +54,7 @@ func (d *Desktop) SaveFile(defaultFilename string, data []int) (string, error) {
 // The file body is not passed through the UI bridge, which rejects large calls.
 // An empty path means the user cancelled.
 func (d *Desktop) SaveDownload(defaultFilename, apiPath string) (string, error) {
-	rawURL, err := desktopDownloadURL(apiPath)
+	rawURL, err := desktopDownloadURL(d.apiAddr, apiPath)
 	if err != nil {
 		return "", err
 	}
@@ -103,14 +106,14 @@ func (d *Desktop) SaveDownload(defaultFilename, apiPath string) (string, error) 
 }
 
 // desktopDownloadURL allows only a path on this app's desktop API.
-func desktopDownloadURL(apiPath string) (string, error) {
+func desktopDownloadURL(apiAddr, apiPath string) (string, error) {
 	if !strings.HasPrefix(apiPath, "/api/") || strings.Contains(apiPath, "://") {
 		return "", errors.New("invalid download")
 	}
 	if strings.ContainsAny(apiPath, "\r\n") {
 		return "", errors.New("invalid download")
 	}
-	return "http://127.0.0.1:7688" + apiPath, nil
+	return "http://" + apiAddr + apiPath, nil
 }
 
 // ReadClipboard returns the host system clipboard as plain text.

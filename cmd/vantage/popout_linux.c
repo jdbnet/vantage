@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && gtk3
 
 #include "popout_linux.h"
 

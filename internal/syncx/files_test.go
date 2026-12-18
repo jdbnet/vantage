@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,4 +297,50 @@ func sharedFileStub(root string) http.Handler {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	return mux
+}
+
+func TestReconcileKeepsUnsyncedWork(t *testing.T) {
+	remote := t.TempDir()
+	srv := httptest.NewServer(sharedFileStub(remote))
+	t.Cleanup(srv.Close)
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "client.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	local := t.TempDir()
+	path := filepath.Join(local, "notes.txt")
+	write := func(body string) {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ageFile(t, path)
+	}
+	run := func() {
+		if err := reconcileSharedFiles(st, local, srv.URL, "k"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one")
+	run()
+	// Deleted on the server, but edited here since the last pass.
+	if err := os.Remove(filepath.Join(remote, "notes.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write("one and two")
+	run()
+	got, err := os.ReadFile(filepath.Join(remote, "notes.txt"))
+	if err != nil || string(got) != "one and two" {
+		t.Fatalf("remote %q %v", got, err)
+	}
+}
+
+func TestEmptiedOnly(t *testing.T) {
+	remote := map[string]fileMeta{"d": {Dir: true}, "d/old": {}, "d/new": {}, "e": {Dir: true}, "e/old": {}}
+	got := emptiedOnly([]string{"d/old", "e/old", "d", "e"}, remote)
+	if strings.Join(got, ",") != "d/old,e/old,e" {
+		t.Fatalf("got %v", got)
+	}
 }

@@ -13,6 +13,13 @@ import (
 	"github.com/jdbnet/vantage/internal/explorer"
 )
 
+func attachment(name string) string {
+	if v := mime.FormatMediaType("attachment", map[string]string{"filename": name}); v != "" {
+		return v
+	}
+	return "attachment"
+}
+
 func contentTypeOf(name string, ra io.ReaderAt) string {
 	if t := mime.TypeByExtension(path.Ext(name)); t != "" {
 		return t
@@ -23,6 +30,17 @@ func contentTypeOf(name string, ra io.ReaderAt) string {
 		return "application/octet-stream"
 	}
 	return http.DetectContentType(buf[:n])
+}
+
+// setFileType sets the type of a user's file. Types that can run script are
+// sandboxed so that opening one cannot act as the signed-in operator.
+func setFileType(w http.ResponseWriter, ctype string) {
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	lower := strings.ToLower(ctype)
+	if strings.Contains(lower, "html") || strings.Contains(lower, "svg") || strings.Contains(lower, "xml") {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 }
 
 // serveStream writes a file with Content-Length and a single byte range.
@@ -59,7 +77,7 @@ func serveSized(w http.ResponseWriter, r *http.Request, name string, size int64,
 		return
 	}
 	defer rc.Close()
-	w.Header().Set("Content-Type", contentTypeName(name))
+	setFileType(w, contentTypeName(name))
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
 	w.WriteHeader(status)
@@ -73,7 +91,7 @@ func serveFull(w http.ResponseWriter, r *http.Request, name string, size int64, 
 	if size < 0 {
 		size = 0
 	}
-	w.Header().Set("Content-Type", contentTypeName(name))
+	setFileType(w, contentTypeName(name))
 	if size > 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	}
@@ -134,7 +152,7 @@ func serveStream(w http.ResponseWriter, r *http.Request, name string, size int64
 		status = http.StatusPartialContent
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, start+length-1, size))
 	}
-	w.Header().Set("Content-Type", contentTypeOf(name, ra))
+	setFileType(w, contentTypeOf(name, ra))
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
 	w.WriteHeader(status)

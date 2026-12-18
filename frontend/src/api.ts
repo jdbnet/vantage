@@ -238,6 +238,16 @@ export interface VaultState {
   switched: boolean;
 }
 
+// The server answers errors as {"error": "..."}.
+async function errorText(res: Response): Promise<string> {
+  const text = await res.text();
+  try {
+    return (JSON.parse(text) as { error?: string }).error || res.statusText;
+  } catch {
+    return text || res.statusText;
+  }
+}
+
 export const api = {
   async me(): Promise<{
     logged_in: boolean;
@@ -451,7 +461,7 @@ export const api = {
       credentials: "include",
     });
     if (!res.ok && res.status !== 204) {
-      throw new Error(await res.text());
+      throw new Error(await errorText(res));
     }
   },
 

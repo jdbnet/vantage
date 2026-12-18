@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,7 +68,7 @@ func (e *Explorer) Connect() error {
 		HostKeyCallback: e.hostKey,
 		Timeout:         30 * time.Second,
 	}
-	conn, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", e.cfg.Host, port), cfg)
+	conn, err := ssh.Dial("tcp", net.JoinHostPort(strings.Trim(e.cfg.Host, "[]"), strconv.Itoa(port)), cfg)
 	if err != nil {
 		return err
 	}
@@ -152,7 +154,8 @@ func (e *Explorer) MkDir(p string) error {
 }
 
 func (e *Explorer) removeAll(p string) error {
-	fi, err := e.client.Stat(p)
+	// Lstat, so a link to a folder is removed rather than the folder's contents.
+	fi, err := e.client.Lstat(p)
 	if err != nil {
 		return err
 	}
@@ -191,8 +194,10 @@ func (e *Explorer) WriteFile(p string, r io.Reader, _ int64) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = io.Copy(f, r)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	return err
 }
 

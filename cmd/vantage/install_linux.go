@@ -126,7 +126,7 @@ func writeDesktopFiles(bin string) error {
 Type=Application
 Name=Vantage
 Comment=SSH, VNC, and RDP client
-Exec=%s
+Exec=%q
 Icon=%s
 Terminal=false
 Categories=Network;RemoteAccess;

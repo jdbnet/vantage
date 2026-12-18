@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -74,6 +75,9 @@ func (e *WebDAVExplorer) ListDir(path string) ([]explorer.FileEntry, error) {
 
 func (e *WebDAVExplorer) Stat(path string) (explorer.FileEntry, error) {
 	f, err := e.client.Stat(path)
+	if gowebdav.IsErrNotFound(err) {
+		return explorer.FileEntry{}, &os.PathError{Op: "stat", Path: path, Err: os.ErrNotExist}
+	}
 	if err != nil {
 		return explorer.FileEntry{}, err
 	}

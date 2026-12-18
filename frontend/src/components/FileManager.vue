@@ -36,7 +36,7 @@ const props = defineProps<{
 }>();
 
 type Sys = { id: string; kind: "local" | "sftp" | "remote"; connId: string; label: string };
-type Clip = { kind: "local" | "sftp"; connId: string; paths: string[] };
+type Clip = { kind: Sys["kind"]; connId: string; paths: string[] };
 
 const activeId = ref("local");
 const paths = ref<Record<string, string>>({ local: "" });
@@ -175,7 +175,13 @@ function join(base: string, name: string): string {
   return `${base.replace(/[/\\]$/, "")}${sep}${name}`;
 }
 
+// Only the newest request may fill the listing, so that a slow one cannot show
+// one system's files under another.
+let loadSeq = 0;
+let previewSeq = 0;
+
 async function load() {
+  const seq = ++loadSeq;
   const sys = active.value;
   err.value = "";
   busy.value = true;
@@ -187,18 +193,21 @@ async function load() {
         : sys.kind === "remote"
           ? await api.remoteList(sys.connId, folder)
           : await api.sftpList(sys.connId, folder);
+    if (seq !== loadSeq) return;
     paths.value = { ...paths.value, [sys.id]: r.path };
     entries.value = r.entries || [];
   } catch (e) {
+    if (seq !== loadSeq) return;
     noteHostKey(e);
     err.value = e instanceof Error ? e.message : "List failed";
   } finally {
-    busy.value = false;
+    if (seq === loadSeq) busy.value = false;
   }
 }
 
 function openSys(id: string) {
   activeId.value = id;
+  entries.value = [];
   clearPreview();
   if (!(id in paths.value)) paths.value = { ...paths.value, [id]: "" };
   void load();
@@ -210,11 +219,14 @@ function enter(e: SftpEntry) {
     return;
   }
   paths.value = { ...paths.value, [active.value.id]: join(cwd.value, e.filename) };
+  entries.value = [];
+  clearPreview();
   void load();
 }
 
 function go(path: string) {
   paths.value = { ...paths.value, [active.value.id]: path };
+  entries.value = [];
   clearPreview();
   void load();
 }
@@ -301,7 +313,7 @@ function onNavDrop(ev: DragEvent, sys: Sys) {
   const raw = ev.dataTransfer?.getData("application/x-vantage-files");
   if (!raw) return;
   const data = JSON.parse(raw) as { id: string; paths: string[] };
-  const from = systems.value.find((s) => s.id === data.id);
+  const from = nav.value.find((s) => s.id === data.id);
   if (!from || from.id === sys.id) return;
   void transfer(from, data.paths, sys);
 }
@@ -312,7 +324,7 @@ function copyEntry(e: SftpEntry) {
 
 function paste() {
   if (!clip.value) return;
-  const from = systems.value.find((s) => s.kind === clip.value?.kind && s.connId === clip.value?.connId);
+  const from = nav.value.find((s) => s.kind === clip.value?.kind && s.connId === clip.value?.connId);
   if (!from) {
     err.value = "The copied session is no longer open";
     return;
@@ -471,6 +483,7 @@ function previewKind(e: SftpEntry): "text" | "image" | "pdf" | "audio" | "none" 
 }
 
 function clearPreview() {
+  previewSeq++;
   preview.value = null;
   previewText.value = "";
   previewSrc.value = "";
@@ -493,8 +506,10 @@ async function openPreview(e: SftpEntry) {
     previewText.value = "This file is larger than 1 MB.";
     return;
   }
+  const seq = previewSeq;
   try {
     const res = await apiFetch(streamUrl(e));
+    if (seq !== previewSeq) return;
     if (!res.ok) {
       const text = await res.text();
       try {
@@ -506,10 +521,12 @@ async function openPreview(e: SftpEntry) {
       return;
     }
     if (kind === "text") {
-      previewText.value = await res.text();
+      const body = await res.text();
+      if (seq === previewSeq) previewText.value = body;
       return;
     }
     const blob = await res.blob();
+    if (seq !== previewSeq) return;
     previewURL = URL.createObjectURL(blob);
     previewSrc.value = previewURL;
   } catch (e2) {
@@ -527,7 +544,7 @@ function trimTrailingSeps(path: string): string {
 
 function sameFolder(dest: FileTransfer["dest"], sys: Sys, folder: string): boolean {
   if (!dest || dest.system !== sys.kind) return false;
-  if (dest.system === "sftp" && dest.conn_id !== sys.connId) return false;
+  if (dest.system !== "local" && dest.conn_id !== sys.connId) return false;
   const a = trimTrailingSeps(dest.path || "");
   const b = trimTrailingSeps(folder || "");
   return a === b;

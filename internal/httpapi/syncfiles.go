@@ -112,7 +112,9 @@ func (s *Server) handleSyncFilePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := io.Copy(dst, io.LimitReader(r.Body, maxSyncFileBytes+1))
-	_ = dst.Close()
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
 		_ = os.Remove(tmp)
 		writeErr(w, 500, err.Error())

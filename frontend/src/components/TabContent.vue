@@ -6,6 +6,7 @@ import {
   watch,
   nextTick,
 } from "vue";
+import { watchDisplayStall } from "@/guacStall";
 import {
   api,
   isDesktopShell,
@@ -133,6 +134,10 @@ const searchInput = ref<HTMLInputElement | null>(null);
 const status = ref("Connecting…");
 const connId = ref<string | null>(null);
 const serverBackOnline = ref(false);
+// Why the display needs a reconnect. It is never automatic: each RDP connection
+// can raise a sign-in prompt (Duo, say), so the user has to ask for it.
+const guacProblem = ref("");
+let stopStallWatch: (() => void) | null = null;
 const hostKeyPrompt = ref<HostKeyPrompt | null>(null);
 const showSearch = ref(false);
 const searchQuery = ref("");
@@ -381,6 +386,8 @@ function connectSsh() {
 
   ws = new WebSocket(wsUrl(props.hostId));
   ws.binaryType = "arraybuffer";
+  // Holds a character split between two messages until the rest arrives.
+  const decoder = new TextDecoder();
 
   ws.onopen = () => {
     if (!sessionAlive) return;
@@ -394,10 +401,9 @@ function connectSsh() {
       queueTermWrite(ev.data);
       return;
     }
-    const u8 = new Uint8Array(ev.data as ArrayBuffer);
-    const text = new TextDecoder().decode(u8);
-    if (text.startsWith("{") && isControlMessage(text)) return;
-    queueTermWrite(text);
+    // Binary messages are terminal output. Control messages arrive as text, so
+    // output that looks like one (a JSON file, say) is printed, not obeyed.
+    queueTermWrite(decoder.decode(new Uint8Array(ev.data as ArrayBuffer), { stream: true }));
     if (!connId.value) {
       status.value = "";
       term?.focus();
@@ -1268,34 +1274,54 @@ function attachGuacInput(displayEl: HTMLElement) {
 
 function connectGuac() {
   serverBackOnline.value = false;
+  guacProblem.value = "";
+  stopStallWatch?.();
+  stopStallWatch = null;
   status.value = "Connecting to display…";
   if (!guacEl.value || !sessionAlive) return;
+  // Forget the old connection first so that closing it is ignored.
+  const previous = guacClient;
+  guacClient = null;
   try {
-    guacClient?.disconnect();
+    previous?.disconnect();
   } catch {
     /* ignore */
   }
-  guacClient = null;
   guacEl.value.replaceChildren();
   const tunnel = new Guacamole.WebSocketTunnel(`${wsOrigin()}/ws/guac`);
+  const client = new Guacamole.Client(tunnel);
+  // A replaced connection still reports as it closes.
+  const stale = () => !sessionAlive || guacClient !== client;
+  const dropped = () => {
+    stopStallWatch?.();
+    stopStallWatch = null;
+    guacProblem.value = "Display disconnected";
+  };
   const onGuacError = (e: { message?: string; code?: number }) => {
-    if (!sessionAlive) return;
+    if (stale()) return;
     status.value = guacStatusText(e);
+    dropped();
   };
   tunnel.onerror = onGuacError;
-  guacClient = new Guacamole.Client(tunnel);
+  guacClient = client;
   const guacDisplay = guacClient.getDisplay();
   const displayEl = guacDisplay.getElement();
   guacEl.value.appendChild(displayEl);
   guacDisplay.onresize = () => fitGuacDisplay();
   guacClient.onerror = onGuacError;
+  stopStallWatch = watchDisplayStall(guacDisplay, (stalled) => {
+    if (stale()) return;
+    guacProblem.value = stalled ? "The picture has stopped updating" : "";
+  });
   guacClient.onstatechange = (state: number) => {
+    if (stale()) return;
     if (state === 3) {
       status.value = "";
       fitGuacDisplay();
       armGuacInput();
-    } else if (state === 5 && !status.value) {
-      status.value = "Display disconnected";
+    } else if (state === 5) {
+      if (!status.value) status.value = "Display disconnected";
+      dropped();
     }
   };
   attachGuacInput(displayEl);
@@ -1614,6 +1640,8 @@ onUnmounted(() => {
   ro = null;
   closeSocket();
   disposeSshTerminal();
+  stopStallWatch?.();
+  stopStallWatch = null;
   try {
     guacClient?.disconnect();
   } catch {
@@ -1746,6 +1774,20 @@ watch(
       >
         <span class="text-slate-200">Server is back online</span>
         <button
+          @click="reconnect"
+          class="rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500 transition-colors"
+        >
+          Reconnect
+        </button>
+      </div>
+      <div
+        v-if="guacProblem"
+        role="alert"
+        class="absolute bottom-4 right-4 z-20 flex items-center gap-3 rounded bg-slate-800 px-4 py-3 text-sm shadow-lg border border-slate-700"
+      >
+        <span class="text-slate-200">{{ guacProblem }}</span>
+        <button
+          type="button"
           @click="reconnect"
           class="rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500 transition-colors"
         >

@@ -4,9 +4,12 @@ import (
 	"crypto/md5"
 	"crypto/tls"
 	"encoding/hex"
-	"fmt"
 	"io"
+	"net"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jdbnet/vantage/internal/explorer"
@@ -28,7 +31,7 @@ func (e *FTPExplorer) Connect() error {
 		port = 21
 	}
 
-	addr := fmt.Sprintf("%s:%d", e.cfg.Host, port)
+	addr := net.JoinHostPort(strings.Trim(e.cfg.Host, "[]"), strconv.Itoa(port))
 	var c *ftp.ServerConn
 	var err error
 
@@ -94,6 +97,10 @@ func (e *FTPExplorer) Stat(path string) (explorer.FileEntry, error) {
 		path = "."
 	}
 
+	if path == "." || path == "/" {
+		return explorer.FileEntry{Name: path, Path: path, IsDir: true}, nil
+	}
+
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
 
@@ -115,7 +122,7 @@ func (e *FTPExplorer) Stat(path string) (explorer.FileEntry, error) {
 		}
 	}
 
-	return explorer.FileEntry{}, fmt.Errorf("file not found: %s", path)
+	return explorer.FileEntry{}, &os.PathError{Op: "stat", Path: path, Err: os.ErrNotExist}
 }
 
 func (e *FTPExplorer) MkDir(path string) error {

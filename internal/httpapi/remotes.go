@@ -130,6 +130,13 @@ func (s *Server) handleUpdateRemote(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	if !blobSet {
+		cur, err := s.d.Store.GetRemote(id)
+		if err == nil && cur.Blob != "" && !sameServer(cur.Remote.Protocol, cur.Remote.Host, wr.Protocol, wr.Host) {
+			writeErr(w, 400, errNewServer)
+			return
+		}
+	}
 	if err := s.d.Store.UpdateRemote(id, wr); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, 404, "not found")
@@ -160,6 +167,13 @@ func (s *Server) handleDeleteRemote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+// errNewServer stops a stored secret being sent somewhere it was not saved for.
+const errNewServer = "enter the secret again to use a different server or protocol"
+
+func sameServer(protocol, host, newProtocol, newHost string) bool {
+	return protocol == newProtocol && strings.EqualFold(strings.TrimSpace(host), strings.TrimSpace(newHost))
+}
+
 func (s *Server) configFromBody(body remoteBody) (explorer.Config, error) {
 	cfg := explorer.Config{
 		ID: body.ID, Label: strings.TrimSpace(body.Label), Protocol: strings.TrimSpace(body.Protocol),
@@ -176,6 +190,9 @@ func (s *Server) configFromBody(body remoteBody) (explorer.Config, error) {
 		if cfg.Protocol == "" {
 			cfg = loaded
 		} else {
+			if loaded.Secret != "" && !sameServer(loaded.Protocol, loaded.Host, cfg.Protocol, cfg.Host) {
+				return explorer.Config{}, errors.New(errNewServer)
+			}
 			cfg.Secret = loaded.Secret
 			cfg.Passphrase = loaded.Passphrase
 		}
@@ -206,11 +223,15 @@ func (s *Server) handleTestRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer exp.Disconnect()
-	if _, err := exp.Stat(cfg.Bucket); err != nil {
-		if _, err2 := exp.ListDir(cfg.Bucket); err2 != nil {
-			s.writeRemoteErr(w, err2)
-			return
-		}
+	// For SFTP the bucket field is a starting folder. Elsewhere the connection
+	// is already rooted there.
+	start := ""
+	if cfg.Protocol == "sftp" {
+		start = cfg.Bucket
+	}
+	if _, err := exp.ListDir(start); err != nil {
+		s.writeRemoteErr(w, err)
+		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -304,7 +325,6 @@ func (s *Server) handleRemoteList(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = readJSON(r, &body)
 	id := r.PathValue("id")
-	var wrote bool
 	s.withRemote(w, id, func(exp explorer.Explorer) error {
 		entries, err := exp.ListDir(body.Path)
 		if err != nil {
@@ -318,10 +338,8 @@ func (s *Server) handleRemoteList(w http.ResponseWriter, r *http.Request) {
 			shown = "/"
 		}
 		writeJSON(w, 200, map[string]any{"path": shown, "entries": fileEntriesJSON(entries)})
-		wrote = true
 		return nil
 	})
-	_ = wrote
 }
 
 func (s *Server) handleRemoteMkdir(w http.ResponseWriter, r *http.Request) {
@@ -365,6 +383,10 @@ func (s *Server) handleRemoteRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, 400, "invalid json")
+		return
+	}
+	if path.Clean("/"+strings.TrimSpace(body.Path)) == "/" {
+		writeErr(w, 400, "refusing to delete the root of a remote")
 		return
 	}
 	s.withRemote(w, r.PathValue("id"), func(exp explorer.Explorer) error {

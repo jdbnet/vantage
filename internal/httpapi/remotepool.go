@@ -170,19 +170,25 @@ func (p *remotePool) acquire(id string, dedicated bool) (explorer.Explorer, func
 		}
 		return exp, func() { _ = exp.Disconnect() }, nil
 	}
+	// refs is raised in the same critical section as the lookup, so the sweeper
+	// cannot disconnect the connection in between.
 	p.mu.Lock()
 	c := p.items[id]
-	p.mu.Unlock()
-	if c == nil {
+	if c != nil {
+		c.refs++
+		p.mu.Unlock()
+	} else {
+		p.mu.Unlock()
 		exp, err := dial(cfg)
 		if err != nil {
 			return nil, nil, err
 		}
 		p.mu.Lock()
 		if existing := p.items[id]; existing != nil {
+			c = existing
+			c.refs++
 			p.mu.Unlock()
 			_ = exp.Disconnect()
-			c = existing
 		} else {
 			c = &remoteConn{
 				exp:       exp,
@@ -190,11 +196,11 @@ func (p *remotePool) acquire(id string, dedicated bool) (explorer.Explorer, func
 				last:      time.Now(),
 			}
 			p.items[id] = c
+			c.refs++
 			p.mu.Unlock()
 		}
 	}
 	p.mu.Lock()
-	c.refs++
 	c.last = time.Now()
 	p.mu.Unlock()
 	if c.exclusive {

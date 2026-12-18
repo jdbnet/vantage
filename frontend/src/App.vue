@@ -567,9 +567,14 @@ function getSortedBrowseHosts(): HostRow[] {
   return hosts.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+let browseSeq = 0;
+
 async function refreshBrowse() {
+  const seq = ++browseSeq;
   try {
     const d = await api.browse(currentFolderId.value, searchQuery.value);
+    // A later search or folder change has taken over.
+    if (seq !== browseSeq) return;
     browseFolders.value = d.folders;
     browseHosts.value = d.hosts;
     breadcrumb.value = d.breadcrumb;
@@ -832,14 +837,12 @@ function onVaultSwitched(state: VaultState) {
 
 async function logout() {
   await api.logout();
-    closeAllPopouts();
-    tabs.value = [];
-    activePanes.value = [];
-    allHosts.value = [];
-    loggedIn.value = false;
-    hostUp.value = {};
-    stopHostPingLoop();
-    stopSyncStatusLoop();
+  releaseVaultWork();
+  allHosts.value = [];
+  loggedIn.value = false;
+  hostUp.value = {};
+  stopHostPingLoop();
+  stopSyncStatusLoop();
 }
 
 function fmtDate(ts: string | null): string {
@@ -1182,8 +1185,7 @@ async function onImportBackup(ev: Event) {
     const text = await file.text();
     const body = JSON.parse(text) as unknown;
     await api.importInventory(body);
-    await refreshBrowse();
-    identities.value = await api.listIdentities();
+    await refreshData();
   } catch (e) {
     backupErr.value = e instanceof Error ? e.message : "Import failed";
   }
@@ -1373,7 +1375,8 @@ async function submitEditIdentity() {
   if (f.auth_type === "password" && f.password) body.password = f.password;
   else if (f.auth_type === "publickey") {
     if (f.private_key) body.private_key = f.private_key;
-    if (f.key_passphrase !== undefined) body.key_passphrase = f.key_passphrase;
+    // A new key replaces the old passphrase. Otherwise blank means keep it.
+    if (f.private_key || f.key_passphrase) body.key_passphrase = f.key_passphrase;
   }
   await api.updateIdentity(f.id, body);
   showEditIdentity.value = false;

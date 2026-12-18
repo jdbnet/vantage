@@ -3,6 +3,7 @@ package syncx
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -49,6 +50,7 @@ type Client struct {
 	lastErrorAt   time.Time
 
 	needSnapshot bool
+	pushRejects  int
 
 	wsMu sync.Mutex
 	ws   *websocket.Conn
@@ -85,6 +87,8 @@ func (c *Client) Kick() {
 	c.mu.Lock()
 	c.lastPush = 0
 	c.needSnapshot = true
+	c.pushRejects = 0
+	c.lastError = ""
 	c.mu.Unlock()
 	if c.st != nil {
 		_ = c.st.SetMeta(syncPullHeadKey, "0")
@@ -173,14 +177,7 @@ func (c *Client) pushPull() {
 	lastPush := c.lastPush
 	wantSnapshot := c.needSnapshot
 	c.mu.Unlock()
-	if err := pushLocal(c.st, box, base, key, &lastPush); err != nil {
-		c.setError(err)
-		log.Printf("sync push: %v", err)
-	} else {
-		c.mu.Lock()
-		c.lastPush = lastPush
-		c.mu.Unlock()
-	}
+	c.push(box, base, key, lastPush)
 	if wantSnapshot {
 		if err := pullSnapshot(c.st, box, base, key); err != nil {
 			if !isHTTPStatus(err, 404) {
@@ -200,6 +197,39 @@ func (c *Client) pushPull() {
 	c.setSuccess()
 }
 
+// A batch the server cannot apply is retried, then passed over so that later
+// changes still sync.
+const maxPushRejects = 5
+
+const skippedPrefix = "sync skipped changes:"
+
+type rejectedPush struct {
+	seq int64
+}
+
+func (e rejectedPush) Error() string { return "push: the server could not apply every change" }
+
+func (c *Client) push(box *cryptox.Box, base, key string, last int64) {
+	err := pushLocal(c.st, box, base, key, &last)
+	c.mu.Lock()
+	var rejected rejectedPush
+	switch {
+	case err == nil:
+		c.lastPush, c.pushRejects = last, 0
+	case errors.As(err, &rejected):
+		c.pushRejects++
+		if c.pushRejects >= maxPushRejects {
+			c.lastPush, c.pushRejects = rejected.seq, 0
+			err = fmt.Errorf("%s the server rejected some; use Resync to try again", skippedPrefix)
+		}
+	}
+	c.mu.Unlock()
+	if err != nil {
+		c.setError(err)
+		log.Printf("sync push: %v", err)
+	}
+}
+
 func (c *Client) setIdle(configured, vaultLocked bool) {
 	c.mu.Lock()
 	c.configured = configured
@@ -212,6 +242,11 @@ func (c *Client) setError(err error) {
 		return
 	}
 	c.mu.Lock()
+	// Keep the notice about skipped changes until a resync.
+	if strings.HasPrefix(c.lastError, skippedPrefix) {
+		c.mu.Unlock()
+		return
+	}
 	c.lastError = err.Error()
 	c.lastErrorAt = time.Now()
 	c.mu.Unlock()
@@ -220,7 +255,7 @@ func (c *Client) setError(err error) {
 func (c *Client) setSuccess() {
 	c.mu.Lock()
 	c.lastSuccessAt = time.Now()
-	if !strings.HasPrefix(c.lastError, "shared files:") {
+	if !strings.HasPrefix(c.lastError, "shared files:") && !strings.HasPrefix(c.lastError, skippedPrefix) {
 		c.lastError = ""
 	}
 	c.mu.Unlock()
@@ -293,6 +328,9 @@ func pushLocal(st *store.Store, box *cryptox.Box, base, key string, last *int64)
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return rejectedPush{seq: ops[len(ops)-1].Seq}
+	}
 	if resp.StatusCode >= 300 {
 		return httpStatusError("push", resp.StatusCode)
 	}
@@ -545,21 +583,23 @@ func (c *Client) connectWS() {
 		if json.Unmarshal(data, &msg) != nil {
 			continue
 		}
-		if msg.Head > 0 {
-			_ = savePullHead(c.st, msg.Head)
-		}
 		if msg.Type == "ops" {
 			if err := applyPulledOps(c.st, box, msg.Ops); err != nil {
+				// Reconnect and ask again from the saved position.
 				c.setError(err)
-				continue
+				return
 			}
 			if len(msg.Ops) > 0 {
 				c.setSuccess()
 			}
 			if msg.More {
+				_ = savePullHead(c.st, msg.Head)
 				_ = conn.WriteJSON(map[string]any{"type": "poll"})
 				continue
 			}
+		}
+		if msg.Head > 0 {
+			_ = savePullHead(c.st, msg.Head)
 		}
 		select {
 		case <-c.stop:

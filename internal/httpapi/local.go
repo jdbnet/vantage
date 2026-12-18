@@ -139,7 +139,7 @@ func (s *Server) handleLocalDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+filepath.Base(p)+"\"")
+	w.Header().Set("Content-Disposition", attachment(filepath.Base(p)))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = io.Copy(w, f)
 }

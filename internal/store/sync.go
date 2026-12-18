@@ -7,17 +7,36 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jdbnet/vantage/internal/model"
 )
 
 func (s *Store) ImportApply(op model.ChangeOp) error {
-	localUpdated, err := s.localUpdatedAt(op.Entity, op.EntityID)
-	if err != nil && !errors.Is(err, ErrNotFound) {
+	deleted, err := s.isDeleted(op.Entity, op.EntityID)
+	if err != nil {
 		return err
 	}
-	if localUpdated != "" && !lwwWins(op.UpdatedAt, op.Origin, localUpdated, s.replicaID) {
-		return nil
+	if deleted {
+		// Restoring a backup brings back what was deleted since. Stamp it now so
+		// that the deletion does not win again here or on another replica.
+		var payload map[string]any
+		if err := json.Unmarshal(op.Payload, &payload); err != nil {
+			return err
+		}
+		op.UpdatedAt = now()
+		payload["updated_at"] = op.UpdatedAt
+		if op.Payload, err = json.Marshal(payload); err != nil {
+			return err
+		}
+	} else {
+		localUpdated, err := s.localUpdatedAt(op.Entity, op.EntityID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if localUpdated != "" && !lwwWins(op.UpdatedAt, op.Origin, localUpdated, s.replicaID) {
+			return nil
+		}
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -35,6 +54,17 @@ func (s *Store) ImportApply(op model.ChangeOp) error {
 
 func (s *Store) ApplyRemoteOp(op model.ChangeOp) error {
 	if op.Origin == s.replicaID {
+		return nil
+	}
+	// A retried batch repeats changes that were already applied.
+	var seen int
+	if err := s.db.QueryRow(
+		`SELECT COUNT(1) FROM change_log WHERE entity = ? AND entity_id = ? AND row_updated_at = ? AND origin_replica_id = ?`,
+		op.Entity, op.EntityID, op.UpdatedAt, op.Origin,
+	).Scan(&seen); err != nil {
+		return err
+	}
+	if seen > 0 {
 		return nil
 	}
 	localUpdated, err := s.localUpdatedAt(op.Entity, op.EntityID)
@@ -290,33 +320,54 @@ func sortFolderRecordsParentsFirst(folders []model.Folder) {
 }
 
 func lwwWins(remoteTs, remoteOrigin, localTs, localOrigin string) bool {
-	if remoteTs > localTs {
-		return true
-	}
-	if remoteTs < localTs {
-		return false
+	// RFC3339Nano drops trailing zeros, so the strings do not sort by time.
+	rt, rerr := time.Parse(time.RFC3339Nano, remoteTs)
+	lt, lerr := time.Parse(time.RFC3339Nano, localTs)
+	switch {
+	case rerr == nil && lerr == nil:
+		if !rt.Equal(lt) {
+			return rt.After(lt)
+		}
+	case remoteTs != localTs:
+		return remoteTs > localTs
 	}
 	return remoteOrigin > localOrigin
 }
 
-func (s *Store) localUpdatedAt(entity, id string) (string, error) {
-	var table string
+func tableFor(entity string) string {
 	switch entity {
 	case "host":
-		table = "hosts"
+		return "hosts"
 	case "folder":
-		table = "folders"
+		return "folders"
 	case "identity":
-		table = "identities"
+		return "identities"
 	case "remote":
-		table = "remotes"
+		return "remotes"
 	case "snippet":
-		table = "snippets"
+		return "snippets"
 	case "tag":
-		table = "tags"
+		return "tags"
 	case "known_host":
-		table = "known_hosts"
-	default:
+		return "known_hosts"
+	}
+	return ""
+}
+
+// isDeleted reports a soft-deleted row. Known hosts are removed outright.
+func (s *Store) isDeleted(entity, id string) (bool, error) {
+	table := tableFor(entity)
+	if table == "" || table == "known_hosts" {
+		return false, nil
+	}
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(1) FROM `+table+` WHERE id = ? AND deleted_at IS NOT NULL`, id).Scan(&n)
+	return n > 0, err
+}
+
+func (s *Store) localUpdatedAt(entity, id string) (string, error) {
+	table := tableFor(entity)
+	if table == "" {
 		return "", nil
 	}
 	var updated sql.NullString

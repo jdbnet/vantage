@@ -2,13 +2,18 @@ package s3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
@@ -122,13 +127,21 @@ func (e *S3Explorer) ListDir(path string) ([]explorer.FileEntry, error) {
 		Delimiter: aws.String("/"),
 	}
 
-	result, err := e.client.ListObjectsV2(context.TODO(), input)
-	if err != nil {
-		return nil, err
+	// A listing returns at most 1000 keys a page.
+	var prefixes []types.CommonPrefix
+	var objects []types.Object
+	pages := s3.NewListObjectsV2Paginator(e.client, input)
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(context.TODO())
+		if err != nil {
+			return nil, err
+		}
+		prefixes = append(prefixes, page.CommonPrefixes...)
+		objects = append(objects, page.Contents...)
 	}
 
 	var entries []explorer.FileEntry
-	for _, cp := range result.CommonPrefixes {
+	for _, cp := range prefixes {
 		name := strings.TrimSuffix(*cp.Prefix, "/")
 		name = filepath.Base(name)
 
@@ -145,7 +158,7 @@ func (e *S3Explorer) ListDir(path string) ([]explorer.FileEntry, error) {
 		})
 	}
 
-	for _, obj := range result.Contents {
+	for _, obj := range objects {
 		if *obj.Key == prefix {
 			continue
 		}
@@ -192,6 +205,22 @@ func (e *S3Explorer) Stat(path string) (explorer.FileEntry, error) {
 	}
 	head, err := e.client.HeadObject(context.TODO(), input)
 	if err != nil {
+		var resp *awshttp.ResponseError
+		if !errors.As(err, &resp) || resp.HTTPStatusCode() != http.StatusNotFound {
+			return explorer.FileEntry{}, err
+		}
+		// No object by that name. It is a folder if anything sits under it.
+		under, err := e.client.ListObjectsV2(context.TODO(), &s3.ListObjectsV2Input{
+			Bucket:  aws.String(bucket),
+			Prefix:  aws.String(strings.TrimSuffix(subpath, "/") + "/"),
+			MaxKeys: aws.Int32(1),
+		})
+		if err != nil {
+			return explorer.FileEntry{}, err
+		}
+		if len(under.Contents) == 0 {
+			return explorer.FileEntry{}, &os.PathError{Op: "stat", Path: path, Err: os.ErrNotExist}
+		}
 		return explorer.FileEntry{
 			Name:  filepath.Base(subpath),
 			Path:  path,
@@ -318,7 +347,7 @@ func (e *S3Explorer) Rename(src, dst string) error {
 
 	_, err = e.client.CopyObject(context.TODO(), &s3.CopyObjectInput{
 		Bucket:     aws.String(bucket2),
-		CopySource: aws.String(fmt.Sprintf("%s/%s", bucket1, subpath1)),
+		CopySource: aws.String((&url.URL{Path: bucket1 + "/" + subpath1}).EscapedPath()),
 		Key:        aws.String(subpath2),
 	})
 	if err != nil {

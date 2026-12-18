@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/jdbnet/vantage/internal/explorer"
@@ -23,9 +22,6 @@ type NFSExplorer struct {
 }
 
 func New(c explorer.Config) (*NFSExplorer, error) {
-	if runtime.GOOS == "windows" {
-		return nil, fmt.Errorf("NFS not supported on this platform")
-	}
 	return &NFSExplorer{cfg: c}, nil
 }
 
@@ -122,8 +118,10 @@ func (e *NFSExplorer) WriteFile(path string, r io.Reader, size int64) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = io.Copy(f, r)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
 	return err
 }
 

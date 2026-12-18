@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/jdbnet/vantage/internal/idgen"
@@ -158,10 +157,6 @@ func strPtr(s string) *string {
 		return nil
 	}
 	return &s
-}
-
-func newer(a, b string) bool {
-	return strings.Compare(a, b) > 0
 }
 
 const DefaultChangePage = 500

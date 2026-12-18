@@ -38,7 +38,11 @@ function joinRemote(base: string, name: string): string {
   return `${base.replace(/\/$/, "")}/${name}`;
 }
 
+// A listing for a folder or connection since left must not replace this one.
+let loadSeq = 0;
+
 async function load() {
+  const seq = ++loadSeq;
   err.value = "";
   busy.value = true;
   try {
@@ -46,12 +50,13 @@ async function load() {
       kind() === "shared"
         ? await api.sharedList(props.hostId || "", path.value)
         : await api.sftpList(props.connId || "", path.value);
+    if (seq !== loadSeq) return;
     path.value = r.path;
     entries.value = sortEntries(r.entries || []);
   } catch (e) {
-    err.value = e instanceof Error ? e.message : "List failed";
+    if (seq === loadSeq) err.value = e instanceof Error ? e.message : "List failed";
   } finally {
-    busy.value = false;
+    if (seq === loadSeq) busy.value = false;
   }
 }
 
@@ -59,6 +64,7 @@ watch(
   () => [props.connId, props.hostId, props.kind],
   () => {
     path.value = kind() === "shared" ? "/" : "";
+    entries.value = [];
     load();
   },
   { immediate: true },

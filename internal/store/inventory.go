@@ -252,6 +252,18 @@ func (s *Store) UpdateFolder(id, label string, parentID *string, parentSet bool)
 	p := cur.ParentID
 	if parentSet {
 		p = parentID
+		seen := map[string]bool{}
+		for next := parentID; next != nil && *next != "" && !seen[*next]; {
+			if *next == id {
+				return errors.New("a folder cannot be moved inside itself")
+			}
+			seen[*next] = true
+			parent, err := s.GetFolder(*next)
+			if err != nil {
+				return err
+			}
+			next = parent.ParentID
+		}
 	}
 	ts := now()
 	tx, err := s.db.Begin()

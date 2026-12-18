@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,8 @@ type Server struct {
 	openHook  func(fileEnd, bool) (explorer.Explorer, func(), error)
 	closing   atomic.Bool
 	closeOnce sync.Once
+	logins    loginLimiter
+	setupMu   sync.Mutex
 }
 
 func New(d Deps) *Server {
@@ -65,11 +68,11 @@ func New(d Deps) *Server {
 		upgr: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
-			CheckOrigin:     func(r *http.Request) bool { return true },
 			Subprotocols:    []string{"guacamole"},
 		},
 		transfers: newTransferBook(),
 	}
+	s.upgr.CheckOrigin = s.checkOrigin
 	s.remotes = newRemotePool(s)
 	mux := http.NewServeMux()
 	s.mux = mux
@@ -113,7 +116,7 @@ func New(d Deps) *Server {
 	mux.HandleFunc("GET /api/settings", s.auth("", s.handleGetSettings))
 	mux.HandleFunc("PATCH /api/settings", s.auth("", s.handlePatchSettings))
 	mux.HandleFunc("POST /api/password", s.auth("", s.handleChangePassword))
-	mux.HandleFunc("GET /api/export", s.auth("read:hosts", s.handleExport))
+	mux.HandleFunc("GET /api/export", s.auth("", s.handleExport))
 	mux.HandleFunc("POST /api/import", s.auth("write:hosts", s.handleImport))
 
 	mux.HandleFunc("GET /api/sync/files", s.auth("sync", s.handleSyncFileList))
@@ -238,10 +241,6 @@ func (s *Server) Close() {
 	})
 }
 
-type ctxKey int
-
-const principalKey ctxKey = 1
-
 type principal struct {
 	session bool
 	scopes  []string
@@ -287,6 +286,32 @@ func (s *Server) resolveAuth(r *http.Request) *principal {
 	return &principal{scopes: p.Scopes}
 }
 
+// checkOrigin stops another site opening a socket with the browser's cookie.
+// A request that carries its own valid token is allowed from anywhere.
+func (s *Server) checkOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	if u, err := url.Parse(origin); err == nil {
+		if strings.EqualFold(u.Host, r.Host) || strings.EqualFold(u.Host, r.Header.Get("X-Forwarded-Host")) {
+			return true
+		}
+	}
+	if s.d.Mode == "desktop" && isDesktopOrigin(origin) {
+		return true
+	}
+	tok := requestToken(r)
+	if tok == "" {
+		return false
+	}
+	if _, err := s.d.Jar.Parse(tok); err == nil {
+		return true
+	}
+	_, err := s.d.Store.LookupAPIKey(tok)
+	return err == nil
+}
+
 func bearer(r *http.Request) string {
 	h := r.Header.Get("Authorization")
 	if strings.HasPrefix(strings.ToLower(h), "bearer ") {
@@ -302,7 +327,8 @@ func (s *Server) auth(scope string, next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		if !p.session && scope != "" && !store.HasScope(p.scopes, scope) {
+		// An empty scope means a signed-in operator only, never an API key.
+		if !p.session && (scope == "" || !store.HasScope(p.scopes, scope)) {
 			writeErr(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -337,6 +363,8 @@ func (s *Server) requireBox() (*cryptox.Box, error) {
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	if !s.d.NeedsSetup() {
 		writeErr(w, http.StatusConflict, "already set up")
 		return
@@ -373,11 +401,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := strings.TrimSpace(body.Username)
+	key := loginKey(r)
+	if !s.logins.take(key, time.Now()) {
+		log.Printf("login refused user=%q from %s: too many attempts", user, reqIP(r))
+		writeErr(w, http.StatusTooManyRequests, "too many failed attempts; try again in a few minutes")
+		return
+	}
 	if err := s.d.Login(user, body.Password); err != nil {
 		log.Printf("login failed user=%q from %s", user, reqIP(r))
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
+	s.logins.clear(key)
 	tok, err := s.d.Jar.Issue(w, user)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -666,32 +701,15 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePatchFolder(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Label    *string `json:"label"`
-		ParentID *string `json:"parent_id"`
-	}
+	var body map[string]any
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, 400, "invalid json")
 		return
 	}
-	label := ""
-	if body.Label != nil {
-		label = strings.TrimSpace(*body.Label)
-	}
-	_, parentSet := r.Context().Deadline()
-	_ = parentSet
-	parentSet = false
-	var parent *string
-	raw := map[string]json.RawMessage{}
-	// re-read is awkward; use body.ParentID presence via pointer from JSON null vs omit
-	if body.Label != nil || body.ParentID != nil {
-		if body.ParentID != nil {
-			parentSet = true
-			parent = emptyNil(body.ParentID)
-		}
-	}
-	_ = raw
-	if err := s.d.Store.UpdateFolder(r.PathValue("id"), label, parent, parentSet); err != nil {
+	label := strings.TrimSpace(asString(body["label"]))
+	// A parent_id of null moves the folder to the root; leaving it out keeps it.
+	raw, parentSet := body["parent_id"]
+	if err := s.d.Store.UpdateFolder(r.PathValue("id"), label, asOptString(raw), parentSet); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, 404, "not found")
 			return
@@ -835,10 +853,14 @@ func (s *Server) handlePatchHost(w http.ResponseWriter, r *http.Request) {
 		merged["use_inline_identity"] = true
 		merged["_keep_inline"] = true
 	}
+	keepPassphrase := fillInlineSecret(box, merged, cur)
 	wri, err := s.hostWriteFromBody(box, merged, false)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if keepPassphrase && wri.InlineBlob != nil {
+		wri.InlinePassphrase = cur.InlinePassphrase
 	}
 	if keep, _ := merged["_keep_inline"].(bool); keep && wri.InlineBlob == nil {
 		wri.InlineAuthType = cur.InlineAuthType
@@ -856,6 +878,51 @@ func (s *Server) handlePatchHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// fillInlineSecret copies the stored one-time secret into an edit that leaves
+// the password or key blank, which means "keep it". It reports whether the
+// stored key passphrase should be kept too.
+func fillInlineSecret(box *cryptox.Box, body map[string]any, cur store.HostRecord) bool {
+	if use, _ := body["use_inline_identity"].(bool); !use {
+		return false
+	}
+	if keep, _ := body["_keep_inline"].(bool); keep || cur.InlineBlob == nil || cur.InlineAuthType == nil {
+		return false
+	}
+	authType := asString(body["auth_type"])
+	if authType == "" {
+		authType = *cur.InlineAuthType
+		body["auth_type"] = authType
+	}
+	if authType != *cur.InlineAuthType {
+		return false
+	}
+	plain, err := box.Decrypt(*cur.InlineBlob)
+	if err != nil {
+		return false
+	}
+	var sec model.IdentitySecret
+	if json.Unmarshal([]byte(plain), &sec) != nil {
+		return false
+	}
+	if firstString(body, "ssh_username", "username") == "" {
+		body["ssh_username"] = sec.Username
+	}
+	if _, ok := body["domain"]; !ok {
+		body["domain"] = sec.Domain
+	}
+	if authType == "password" {
+		if asString(body["password"]) == "" {
+			body["password"] = sec.Password
+		}
+		return false
+	}
+	if asString(body["private_key"]) != "" {
+		return false
+	}
+	body["private_key"] = sec.PrivateKey
+	return asString(body["key_passphrase"]) == ""
 }
 
 // keepExistingInline preserves a one-time secret across patches that do not mention credentials.

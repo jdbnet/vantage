@@ -76,7 +76,7 @@ func (c *Client) syncSharedFiles() {
 }
 
 func reconcileSharedFiles(st *store.Store, root, base, key string) error {
-	local, err := walkShared(root)
+	local, skipped, err := walkSharedSkipped(root)
 	if err != nil {
 		return err
 	}
@@ -96,28 +96,44 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 		paths[p] = struct{}{}
 	}
 
+	// A file that was not looked at is not a deleted file.
+	for p, f := range remoteM {
+		if !f.Dir && f.Size > maxSyncFileBytes {
+			skipped = append(skipped, p)
+		}
+	}
+	// synced holds paths known to be on both sides.
+	synced := map[string]bool{}
+	for p := range remoteM {
+		if _, ok := localM[p]; ok {
+			synced[p] = true
+		}
+	}
+
 	now := time.Now()
 	var uploads, downloads []fileMeta
 	var delLocal, delRemote []string
 	for p := range paths {
-		if ignoredSharedPath(p) {
+		if ignoredSharedPath(p) || underAny(p, skipped) {
 			continue
 		}
 		L, lok := localM[p]
 		R, rok := remoteM[p]
-		_, pok := prev[p]
+		old, pok := prev[p]
+		changed := func(f fileMeta) bool { return !f.Dir && (f.Size != old.Size || f.Mtime != old.Mtime) }
 		if (lok && fileUnstable(L, now)) || (rok && fileUnstable(R, now)) {
 			continue
 		}
 		switch {
 		case lok && !rok:
-			if pok {
+			// An edit made here outlives a delete made there.
+			if pok && !changed(L) {
 				delLocal = append(delLocal, p)
 			} else {
 				uploads = append(uploads, L)
 			}
 		case rok && !lok:
-			if pok {
+			if pok && !changed(R) {
 				delRemote = append(delRemote, p)
 			} else {
 				downloads = append(downloads, R)
@@ -146,30 +162,77 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 	sort.Slice(delLocal, func(i, j int) bool { return len(delLocal[i]) > len(delLocal[j]) })
 
 	for _, f := range uploads {
-		if err := putRemoteFile(base, key, root, f); err != nil {
+		sent, err := putRemoteFile(base, key, root, f)
+		if err != nil {
 			return err
+		}
+		if sent {
+			synced[f.Path] = true
 		}
 	}
 	for _, f := range downloads {
 		if err := getRemoteFile(base, key, root, f); err != nil {
 			return err
 		}
+		synced[f.Path] = true
 	}
-	for _, p := range delRemote {
+	for _, p := range emptiedOnly(delRemote, remoteM) {
 		if err := deleteRemoteFile(base, key, p); err != nil {
 			return err
 		}
 	}
 	for _, p := range delLocal {
 		abs := filepath.Join(root, filepath.FromSlash(p))
-		_ = os.RemoveAll(abs)
+		// Deepest first. A folder that still holds something stays.
+		_ = os.Remove(abs)
 	}
 
 	after, err := walkShared(root)
 	if err != nil {
 		return err
 	}
-	return saveManifest(st, manifestAfter(after, prev, time.Now()))
+	// A file that appeared during this pass has not been sent yet. Recording it
+	// would make the next pass read it as deleted on the server.
+	var known []fileMeta
+	for _, f := range manifestAfter(after, prev, time.Now()) {
+		if _, ok := prev[f.Path]; ok || synced[f.Path] {
+			known = append(known, f)
+		}
+	}
+	return saveManifest(st, known)
+}
+
+func underAny(p string, roots []string) bool {
+	for _, r := range roots {
+		if p == r || strings.HasPrefix(p, r+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// emptiedOnly drops folders that still hold something on the server, because
+// deleting a folder there removes everything inside it. paths is deepest first.
+func emptiedOnly(paths []string, remote map[string]fileMeta) []string {
+	going := map[string]bool{}
+	for _, p := range paths {
+		going[p] = true
+	}
+	var out []string
+	for _, p := range paths {
+		if remote[p].Dir {
+			for child := range remote {
+				if strings.HasPrefix(child, p+"/") && !going[child] {
+					going[p] = false
+					break
+				}
+			}
+		}
+		if going[p] {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func fileUnstable(f fileMeta, now time.Time) bool {
@@ -242,9 +305,19 @@ func skipWalkErr(root, p string, d os.DirEntry, err error) error {
 }
 
 func walkShared(root string) ([]fileMeta, error) {
+	out, _, err := walkSharedSkipped(root)
+	return out, err
+}
+
+// walkSharedSkipped also returns the paths it could not or would not list.
+func walkSharedSkipped(root string) ([]fileMeta, []string, error) {
 	var out []fileMeta
+	var skipped []string
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
+			if rel, relErr := filepath.Rel(root, p); relErr == nil && rel != "." {
+				skipped = append(skipped, filepath.ToSlash(rel))
+			}
 			return skipWalkErr(root, p, d, err)
 		}
 		rel, err := filepath.Rel(root, p)
@@ -266,6 +339,7 @@ func walkShared(root string) ([]fileMeta, error) {
 		}
 		if !d.IsDir() && info.Size() > maxSyncFileBytes {
 			log.Printf("sync files: skip %s (too large)", rel)
+			skipped = append(skipped, filepath.ToSlash(rel))
 			return nil
 		}
 		out = append(out, fileMeta{
@@ -279,7 +353,7 @@ func walkShared(root string) ([]fileMeta, error) {
 	if out == nil {
 		out = []fileMeta{}
 	}
-	return out, err
+	return out, skipped, err
 }
 
 func loadManifest(st *store.Store) map[string]fileMeta {
@@ -360,44 +434,44 @@ func contentURL(base, rel string) string {
 	return u.String()
 }
 
-func putRemoteFile(base, key, root string, f fileMeta) error {
+func putRemoteFile(base, key, root string, f fileMeta) (bool, error) {
 	if f.Dir {
 		req, err := http.NewRequest(http.MethodPut, contentURL(base, f.Path), nil)
 		if err != nil {
-			return err
+			return false, err
 		}
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("X-Vantage-Dir", "1")
 		resp, err := fileHTTP.Do(req)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return httpStatusError("files mkdir", resp.StatusCode)
+			return false, httpStatusError("files mkdir", resp.StatusCode)
 		}
-		return nil
+		return true, nil
 	}
 	abs := filepath.Join(root, filepath.FromSlash(f.Path))
 	fh, err := os.Open(abs)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	defer fh.Close()
 	info, err := fh.Stat()
 	if err != nil {
-		return err
+		return false, err
 	}
 	live := fileMeta{Path: f.Path, Size: info.Size(), Mtime: info.ModTime().Unix()}
 	if info.Size() != f.Size || fileUnstable(live, time.Now()) {
-		return nil
+		return false, nil
 	}
 	req, err := http.NewRequest(http.MethodPut, contentURL(base, f.Path), fh)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.ContentLength = info.Size()
 	req.Header.Set("Authorization", "Bearer "+key)
@@ -405,13 +479,13 @@ func putRemoteFile(base, key, root string, f fileMeta) error {
 	req.Header.Set("X-Vantage-Mtime", strconv.FormatInt(info.ModTime().Unix(), 10))
 	resp, err := fileHTTP.Do(req)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return httpStatusError("files put", resp.StatusCode)
+		return false, httpStatusError("files put", resp.StatusCode)
 	}
-	return nil
+	return true, nil
 }
 
 func getRemoteFile(base, key, root string, f fileMeta) error {

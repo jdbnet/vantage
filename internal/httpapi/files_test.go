@@ -218,7 +218,7 @@ func waitJob(t *testing.T, s *Server, id, state string) {
 	t.Fatalf("job %s did not reach %s", id, state)
 }
 
-func jobSnapshot(t *testing.T, s *Server, id string) transferJob {
+func jobSnapshot(t *testing.T, s *Server, id string) *transferJob {
 	t.Helper()
 	for _, j := range s.transfers.list() {
 		if j.ID == id {
@@ -226,5 +226,5 @@ func jobSnapshot(t *testing.T, s *Server, id string) transferJob {
 		}
 	}
 	t.Fatalf("missing job %s", id)
-	return transferJob{}
+	return nil
 }

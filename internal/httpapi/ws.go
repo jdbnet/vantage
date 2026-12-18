@@ -85,7 +85,11 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	hostKeys := make(chan sshx.HostKeyDecision, 1)
 	rawIn := make(chan []byte, 64)
 	authDone := make(chan struct{})
-	wsErr := make(chan error, 1)
+	// gone is closed when the reader stops, after goneErr is set.
+	gone := make(chan struct{})
+	var goneErr error
+	quit := make(chan struct{})
+	defer close(quit)
 	var echoAuth atomic.Bool
 	echoAuth.Store(true)
 
@@ -104,14 +108,12 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
+		defer close(gone)
 		var line []byte
 		for {
 			_, data, err := conn.ReadMessage()
 			if err != nil {
-				select {
-				case wsErr <- err:
-				default:
-				}
+				goneErr = err
 				return
 			}
 			if len(data) > 0 && data[0] == '{' {
@@ -143,7 +145,7 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			case <-authDone:
 				select {
 				case rawIn <- data:
-				case <-wsErr:
+				case <-quit:
 					return
 				}
 			default:
@@ -156,10 +158,7 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 						}
 						line = nil
 					case 0x03:
-						select {
-						case wsErr <- fmt.Errorf("authentication cancelled"):
-						default:
-						}
+						goneErr = fmt.Errorf("authentication cancelled")
 						return
 					case 0x7f, 0x08:
 						if len(line) > 0 {
@@ -191,11 +190,8 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			select {
 			case line := <-lines:
 				return line, nil
-			case err := <-wsErr:
-				if err == nil {
-					err = io.EOF
-				}
-				return "", err
+			case <-gone:
+				return "", goneErr
 			case <-time.After(2 * time.Minute):
 				return "", fmt.Errorf("timed out waiting for authentication response")
 			}
@@ -213,11 +209,8 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			select {
 			case dec := <-hostKeys:
 				return dec, nil
-			case err := <-wsErr:
-				if err == nil {
-					err = io.EOF
-				}
-				return sshx.HostKeyDecision{}, err
+			case <-gone:
+				return sshx.HostKeyDecision{}, goneErr
 			case <-time.After(5 * time.Minute):
 				return sshx.HostKeyDecision{}, fmt.Errorf("timed out waiting for host key confirmation")
 			}
@@ -311,7 +304,7 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		select {
-		case <-wsErr:
+		case <-gone:
 			return
 		case <-done:
 			return
@@ -472,6 +465,7 @@ func pipeGuac(ws *websocket.Conn, tunnel guac.Tunnel) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		defer ws.Close()
 		buf := make([]byte, 0, guac.MaxGuacMessage*2)
 		for {
 			ins, err := reader.ReadSome()
@@ -550,6 +544,9 @@ func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.d.Store.ApplyRemoteOps(body.Ops); err != nil {
 		log.Printf("apply ops: %v", err)
+		// The client keeps the batch and tries again.
+		writeErr(w, http.StatusUnprocessableEntity, err.Error())
+		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -604,6 +601,8 @@ func (s *Server) handleSyncWS(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := s.d.Store.ApplyRemoteOps(msg.Ops); err != nil {
 				log.Printf("apply ops: %v", err)
+				_ = conn.WriteJSON(map[string]any{"type": "error", "error": err.Error()})
+				break
 			}
 			_ = conn.WriteJSON(map[string]any{"type": "ack"})
 		case "poll":

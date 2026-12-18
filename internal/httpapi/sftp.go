@@ -287,7 +287,7 @@ func (s *Server) handleSftpDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+path.Base(p)+"\"")
+	w.Header().Set("Content-Disposition", attachment(path.Base(p)))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = io.Copy(w, f)
 }
