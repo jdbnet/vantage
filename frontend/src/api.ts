@@ -144,6 +144,57 @@ function authXhr(xhr: XMLHttpRequest): void {
   }
 }
 
+type UploadProgress = (loaded: number, total: number) => void;
+
+class UploadUnreachable extends Error {}
+
+function postFile(url: string, path: string, file: File, onProgress?: UploadProgress): Promise<void> {
+  const fd = new FormData();
+  // path goes first so the server can stream the file as it arrives.
+  fd.set("path", path);
+  fd.set("file", file);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let sent = 0;
+    xhr.open("POST", url);
+    xhr.withCredentials = url.startsWith("/");
+    authXhr(xhr);
+    xhr.upload.onprogress = (e) => {
+      sent = e.loaded;
+      if (e.lengthComputable) onProgress?.(e.loaded, e.total);
+    };
+    xhr.onload = () => {
+      let data: { error?: string } = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        /* ignore */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(data.error || xhr.statusText));
+      }
+    };
+    xhr.onerror = () => reject(sent ? new Error("Network Error") : new UploadUnreachable("Network Error"));
+    xhr.send(fd);
+  });
+}
+
+// In the desktop app, file bodies go straight to the local API: the web view's
+// own scheme drops or re-encodes them and reports no real progress.
+async function uploadFile(apiPath: string, path: string, file: File, onProgress?: UploadProgress): Promise<void> {
+  if (isDesktopShell() && sessionToken()) {
+    try {
+      await postFile(wsOrigin().replace(/^ws/, "http") + apiPath, path, file, onProgress);
+      return;
+    } catch (e) {
+      if (!(e instanceof UploadUnreachable)) throw e;
+    }
+  }
+  await postFile(apiPath, path, file, onProgress);
+}
+
 async function handle<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
@@ -655,43 +706,13 @@ export const api = {
     await handle(res);
   },
 
-  async sftpUpload(
+  sftpUpload(
     connId: string,
     path: string,
     file: File,
-    onProgress?: (loaded: number, total: number) => void,
+    onProgress?: UploadProgress,
   ): Promise<void> {
-    const fd = new FormData();
-    fd.set("path", path);
-    fd.set("file", file);
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/sftp/${connId}/upload`);
-      xhr.withCredentials = true;
-      authXhr(xhr);
-      if (onProgress) {
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) {
-            onProgress(e.loaded, e.total);
-          }
-        };
-      }
-      xhr.onload = () => {
-        let data: { error?: string } = {};
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          /* ignore */
-        }
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(data.error || xhr.statusText));
-        }
-      };
-      xhr.onerror = () => reject(new Error("Network Error"));
-      xhr.send(fd);
-    });
+    return uploadFile(`/api/sftp/${connId}/upload`, path, file, onProgress);
   },
 
   sftpDownloadUrl(connId: string, path: string): string {
@@ -739,43 +760,13 @@ export const api = {
     await handle(res);
   },
 
-  async sharedUpload(
+  sharedUpload(
     hostId: string,
     path: string,
     file: File,
-    onProgress?: (loaded: number, total: number) => void,
+    onProgress?: UploadProgress,
   ): Promise<void> {
-    const fd = new FormData();
-    fd.set("path", path);
-    fd.set("file", file);
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/shared/${hostId}/upload`);
-      xhr.withCredentials = true;
-      authXhr(xhr);
-      if (onProgress) {
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) {
-            onProgress(e.loaded, e.total);
-          }
-        };
-      }
-      xhr.onload = () => {
-        let data: { error?: string } = {};
-        try {
-          data = JSON.parse(xhr.responseText);
-        } catch {
-          /* ignore */
-        }
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(data.error || xhr.statusText));
-        }
-      };
-      xhr.onerror = () => reject(new Error("Network Error"));
-      xhr.send(fd);
-    });
+    return uploadFile(`/api/shared/${hostId}/upload`, path, file, onProgress);
   },
 
   sharedDownloadUrl(hostId: string, path: string): string {

@@ -200,7 +200,7 @@ func New(d Deps) *Server {
 		_ = f.Close()
 		fileServer.ServeHTTP(w, r)
 	})
-	s.logged = s.withLogs(mux)
+	s.logged = s.withLogs(s.desktopUploadCORS(mux))
 	return s
 }
 

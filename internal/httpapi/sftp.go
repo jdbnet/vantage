@@ -172,35 +172,99 @@ func (s *Server) handleSftpRename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+// handleSftpUpload streams the file into SFTP as it arrives, so the sender's
+// upload progress follows the remote write. A "path" field sent after the file
+// is still honoured, by spooling the file first.
 func (s *Server) handleSftpUpload(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.sftpClient(w, r)
 	if !ok {
 		return
 	}
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
+	receiveSFTPUpload(w, r, c)
+}
+
+func receiveSFTPUpload(w http.ResponseWriter, r *http.Request, c *sftp.Client) {
+	mr, err := r.MultipartReader()
+	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	dir := r.FormValue("path")
+	var dir, name string
+	var haveDir bool
+	var spool *os.File
+	defer func() {
+		if spool != nil {
+			_ = spool.Close()
+			_ = os.Remove(spool.Name())
+		}
+	}()
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		switch {
+		case part.FormName() == "path":
+			b, err := io.ReadAll(io.LimitReader(part, 64<<10))
+			if err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+			dir, haveDir = string(b), true
+		case part.FormName() == "file" && part.FileName() != "" && name == "":
+			name = part.FileName()
+			if haveDir {
+				writeSFTPFile(w, c, dir, name, part)
+				return
+			}
+			if spool, err = os.CreateTemp("", "vantage-upload-*"); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if _, err := io.Copy(spool, part); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+		}
+	}
+	if spool == nil {
+		writeErr(w, 400, "file required")
+		return
+	}
+	if _, err := spool.Seek(0, io.SeekStart); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeSFTPFile(w, c, dir, name, spool)
+}
+
+// writeSFTPFile writes src to dir/name. A file it created is removed again if
+// the copy fails part way.
+func writeSFTPFile(w http.ResponseWriter, c *sftp.Client, dir, name string, src io.Reader) {
 	pdir, err := sanitizePath(dir)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	file, hdr, err := r.FormFile("file")
-	if err != nil {
-		writeErr(w, 400, "file required")
-		return
-	}
-	defer file.Close()
-	dest := path.Join(pdir, path.Base(hdr.Filename))
+	dest := path.Join(pdir, path.Base(name))
+	_, statErr := c.Lstat(dest)
 	dst, err := c.Create(dest)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	defer dst.Close()
-	if _, err := io.Copy(dst, file); err != nil {
+	_, err = io.Copy(dst, src)
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		if errors.Is(statErr, os.ErrNotExist) {
+			_ = c.Remove(dest)
+		}
 		writeErr(w, 500, err.Error())
 		return
 	}
