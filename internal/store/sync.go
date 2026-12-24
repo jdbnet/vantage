@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jdbnet/vantage/internal/idgen"
 	"github.com/jdbnet/vantage/internal/model"
 )
 
@@ -433,6 +434,16 @@ func (s *Store) applyDeleteTx(tx *sql.Tx, op model.ChangeOp) error {
 	default:
 		return nil
 	}
+	if op.Entity == "folder" {
+		// The other replica moved the contents to the top level before deleting.
+		// Without this they would stay inside a folder that is no longer listed.
+		if _, err := tx.Exec(`UPDATE hosts SET folder_id = NULL WHERE folder_id = ?`, op.EntityID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE folders SET parent_id = NULL WHERE parent_id = ?`, op.EntityID); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(`UPDATE `+table+` SET deleted_at = ?, updated_at = ? WHERE id = ?`, op.UpdatedAt, op.UpdatedAt, op.EntityID)
 	return err
 }
@@ -618,7 +629,9 @@ func upsertHostTx(tx *sql.Tx, p map[string]any, ts string) error {
 			var tagID string
 			err := tx.QueryRow(`SELECT id FROM tags WHERE name = ?`, name).Scan(&tagID)
 			if errors.Is(err, sql.ErrNoRows) {
-				continue
+				// The tag's own change has not arrived; keep the host's tag anyway.
+				tagID = idgen.New()
+				_, err = tx.Exec(`INSERT INTO tags(id, name, created_at, updated_at) VALUES(?,?,?,?)`, tagID, name, ts, ts)
 			}
 			if err != nil {
 				return err

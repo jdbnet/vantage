@@ -24,9 +24,10 @@ func hostPingWorkers() int {
 	return 8
 }
 
-func tcpOpen(ctx context.Context, host string, port int, timeout time.Duration) bool {
+// tcpOpen reports whether the port accepts connections, and how long it took to.
+func tcpOpen(ctx context.Context, host string, port int, timeout time.Duration) (time.Duration, bool) {
 	if ctx.Err() != nil {
-		return false
+		return 0, false
 	}
 	d := net.Dialer{
 		Timeout:       timeout,
@@ -35,12 +36,14 @@ func tcpOpen(ctx context.Context, host string, port int, timeout time.Duration) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	started := time.Now()
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return false
+		return 0, false
 	}
+	took := time.Since(started)
 	_ = conn.Close()
-	return true
+	return took, true
 }
 
 func (s *Server) handlePingHost(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +53,7 @@ func (s *Server) handlePingHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := pingOne(r.Context(), s.d.Store.GetHost, h, hostPingTimeout)
-	writeJSON(w, 200, map[string]any{"up": res.Up, "via_jump": res.ViaJump})
+	writeJSON(w, 200, map[string]any{"up": res.Up, "via_jump": res.ViaJump, "latency_ms": res.latencyMS()})
 }
 
 func (s *Server) handlePingHosts(w http.ResponseWriter, r *http.Request) {
@@ -68,11 +71,15 @@ func (s *Server) handlePingHosts(w http.ResponseWriter, r *http.Request) {
 	results := pingHosts(r.Context(), s.d.Store.GetHost, ids, hostPingTimeout)
 	up := make(map[string]bool, len(results))
 	via := make(map[string]bool, len(results))
+	latency := make(map[string]int64, len(results))
 	for id, res := range results {
 		up[id] = res.Up
 		via[id] = res.ViaJump
+		if res.Up {
+			latency[id] = res.latencyMS()
+		}
 	}
-	writeJSON(w, 200, map[string]any{"up": up, "via_jump": via})
+	writeJSON(w, 200, map[string]any{"up": up, "via_jump": via, "latency_ms": latency})
 }
 
 type hostLookup func(id string) (model.Host, error)
@@ -80,6 +87,13 @@ type hostLookup func(id string) (model.Host, error)
 type hostPing struct {
 	Up      bool
 	ViaJump bool
+	// Latency is the TCP connect time to the first hop.
+	Latency time.Duration
+}
+
+// latencyMS rounds up, so a reachable host never reports zero.
+func (p hostPing) latencyMS() int64 {
+	return int64((p.Latency + time.Millisecond - 1) / time.Millisecond)
 }
 
 func firstHop(lookup hostLookup, h model.Host) (model.Host, bool, bool) {
@@ -106,7 +120,8 @@ func pingOne(ctx context.Context, lookup hostLookup, h model.Host, timeout time.
 	if !ok {
 		return hostPing{Up: false, ViaJump: via}
 	}
-	return hostPing{Up: tcpOpen(ctx, hop.Hostname, hop.Port, timeout), ViaJump: via}
+	took, up := tcpOpen(ctx, hop.Hostname, hop.Port, timeout)
+	return hostPing{Up: up, ViaJump: via, Latency: took}
 }
 
 func pingHosts(ctx context.Context, lookup hostLookup, ids []string, timeout time.Duration) map[string]hostPing {

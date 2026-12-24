@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,9 +116,11 @@ func New(d Deps) *Server {
 
 	mux.HandleFunc("GET /api/settings", s.auth("", s.handleGetSettings))
 	mux.HandleFunc("PATCH /api/settings", s.auth("", s.handlePatchSettings))
+	mux.HandleFunc("POST /api/settings/test-guacd", s.auth("", s.handleTestGuacd))
+	mux.HandleFunc("POST /api/settings/test-shared", s.auth("", s.handleTestShared))
 	mux.HandleFunc("POST /api/password", s.auth("", s.handleChangePassword))
 	mux.HandleFunc("GET /api/export", s.auth("", s.handleExport))
-	mux.HandleFunc("POST /api/import", s.auth("write:hosts", s.handleImport))
+	mux.HandleFunc("POST /api/import", s.auth("", s.handleImport))
 
 	mux.HandleFunc("GET /api/sync/files", s.auth("sync", s.handleSyncFileList))
 	mux.HandleFunc("GET /api/sync/drive", s.auth("sync", s.handleSyncDrive))
@@ -946,6 +949,10 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 404, "not found")
 			return
 		}
+		if errors.Is(err, store.ErrConflict) {
+			writeErr(w, 409, err.Error())
+			return
+		}
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -1084,8 +1091,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	st.Mode = s.d.Mode
-	st.SharedFilesDir = s.sharedFilesDir(st)
+	s.describeNode(&st)
 	writeJSON(w, 200, st)
 }
 
@@ -1097,7 +1103,8 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := map[string]string{}
 	for k, v := range body {
-		if k == "sync_api_key" && asString(v) == "" {
+		// Blank keeps the stored key; an explicit null removes it.
+		if k == "sync_api_key" && v != nil && asString(v) == "" {
 			continue
 		}
 		switch t := v.(type) {
@@ -1126,9 +1133,17 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		s.d.OnSettingsSaved()
 	}
 	st, _ := s.d.Store.LoadSettings()
-	st.Mode = s.d.Mode
-	st.SharedFilesDir = s.sharedFilesDir(st)
+	s.describeNode(&st)
 	writeJSON(w, 200, st)
+}
+
+// describeNode fills in the settings that come from the process, not the store.
+func (s *Server) describeNode(st *model.Settings) {
+	st.Mode = s.d.Mode
+	st.SharedFilesDir = s.sharedFilesDir(*st)
+	if os.Getuid() >= 0 {
+		st.RunAs = processUser()
+	}
 }
 
 func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
@@ -1186,7 +1201,18 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, msg)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	// Sign out every other session, then give this one a new token.
+	user, _ := s.sessionUser(r)
+	if err := s.d.Jar.Rotate(); err != nil {
+		writeErr(w, 500, "password changed, but other sessions could not be signed out: "+err.Error())
+		return
+	}
+	tok, err := s.d.Jar.Issue(w, user)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "session": tok})
 }
 
 func asString(v any) string {

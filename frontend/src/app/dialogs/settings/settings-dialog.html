@@ -1,0 +1,577 @@
+<hlm-dialog state="open" [disableClose]="true">
+  <hlm-dialog-content
+    *hlmDialogPortal="let ctx"
+    [showCloseButton]="false"
+    class="flex h-[min(44rem,92dvh)] flex-col gap-0 overflow-clip p-0 sm:max-w-3xl"
+    (keydown.escape)="requestClose()"
+  >
+    <header class="border-b py-4 pr-14 pl-5">
+      <div class="grid gap-1">
+        <h2 hlmDialogTitle>Settings</h2>
+        <p hlmDialogDescription>{{ app.desktop() ? 'For this computer.' : 'For this server.' }}</p>
+      </div>
+    </header>
+
+    @if (!loaded()) {
+      <div class="grid flex-1 place-items-center p-6">
+        @if (error()) {
+          <p class="text-destructive" role="alert">{{ error() }}</p>
+        } @else {
+          <hlm-spinner />
+        }
+      </div>
+    } @else {
+      <!-- Fields join this form by id, so that Enter saves and the password form is not nested in it. -->
+      <form id="settings-form" (submit)="save($event)"></form>
+
+      <hlm-tabs
+        class="min-h-0 flex-1 gap-0"
+        [orientation]="wide() ? 'vertical' : 'horizontal'"
+        [tab]="tab()"
+        (tabActivated)="tab.set($event)"
+      >
+        <hlm-tabs-list
+          #tabList
+          variant="line"
+          aria-label="Settings sections"
+          class="w-full shrink-0 justify-start gap-1 overflow-x-auto border-b p-2 sm:h-full! sm:w-48 sm:items-stretch sm:overflow-x-visible sm:border-r sm:border-b-0"
+        >
+          @for (t of tabs(); track t.id) {
+            <button
+              [hlmTabsTrigger]="t.id"
+              class="data-active:bg-muted! data-active:text-foreground hover:bg-muted/60 flex-none! justify-start gap-2.5 px-3 py-2 after:hidden! sm:h-auto!"
+            >
+              <ng-icon [name]="t.icon" />
+              {{ t.label }}
+              @if (tabChanged(t.id)) {
+                <span
+                  class="bg-primary ml-auto size-1.5 shrink-0 rounded-full"
+                  aria-hidden="true"
+                ></span>
+                <span class="sr-only">(unsaved changes)</span>
+              }
+            </button>
+          }
+        </hlm-tabs-list>
+
+        <div class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div hlmTabsContent="appearance" class="grid gap-7 p-5">
+            <section class="grid gap-3" aria-labelledby="theme-heading">
+              <div>
+                <h3 id="theme-heading" class="font-medium">Theme</h3>
+                <p class="text-muted-foreground">This browser only. Applies straight away.</p>
+              </div>
+              <div
+                class="grid grid-cols-2 gap-3 sm:max-w-sm"
+                role="radiogroup"
+                aria-labelledby="theme-heading"
+              >
+                @for (
+                  option of [
+                    { dark: true, label: 'Dark', icon: 'lucideMoon' },
+                    { dark: false, label: 'Light', icon: 'lucideSun' },
+                  ];
+                  track option.label
+                ) {
+                  <label
+                    class="bg-muted/40 has-checked:ring-primary has-focus-visible:outline-ring flex cursor-pointer items-center gap-2.5 rounded-lg p-3 ring-1 ring-transparent has-checked:ring-2 has-focus-visible:outline-2"
+                  >
+                    <input
+                      type="radio"
+                      name="ui-theme"
+                      class="sr-only"
+                      [checked]="theme.dark() === option.dark"
+                      (change)="setDark(option.dark)"
+                    />
+                    <ng-icon [name]="option.icon" class="text-base" />
+                    <span class="font-medium">{{ option.label }}</span>
+                  </label>
+                }
+              </div>
+            </section>
+
+            <section class="@container/picker grid gap-3" aria-labelledby="accent-heading">
+              <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h3 id="accent-heading" class="font-medium">Accent colour</h3>
+                  <p class="text-muted-foreground">Buttons, highlights and focus rings.</p>
+                </div>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  [disabled]="accent() === accents[0].value"
+                  (click)="setAccent(accents[0].value)"
+                >
+                  Reset to default
+                </button>
+              </div>
+              <app-color-picker
+                label="Accent colour"
+                inputId="set-accent"
+                [value]="accent()"
+                [swatches]="accents"
+                (valueChange)="setAccent($event)"
+              />
+              @if (accentWarning()) {
+                <p class="text-warning" role="status">
+                  This colour is hard to see on the {{ theme.dark() ? 'dark' : 'light' }} theme.
+                </p>
+              }
+              <div
+                class="bg-muted/40 flex flex-wrap items-center gap-3 rounded-lg p-3"
+                aria-hidden="true"
+              >
+                <span class="bg-primary text-primary-foreground rounded-md px-3 py-1.5 font-medium"
+                  >Button</span
+                >
+                <span class="bg-primary/15 text-primary rounded-md px-2 py-1 text-xs font-medium"
+                  >Badge</span
+                >
+                <span class="text-primary font-medium underline underline-offset-4">Link</span>
+                <span
+                  class="border-primary ring-primary/40 text-muted-foreground rounded-md border px-3 py-1.5 ring-3"
+                  >Focused field</span
+                >
+              </div>
+            </section>
+          </div>
+
+          <div hlmTabsContent="terminal" class="grid gap-6 p-5">
+            <section class="grid gap-3" aria-labelledby="scheme-heading">
+              <h3 id="scheme-heading" class="font-medium">Colour scheme</h3>
+              <div
+                class="grid grid-cols-3 gap-3"
+                role="radiogroup"
+                aria-labelledby="scheme-heading"
+              >
+                @for (scheme of themes; track scheme.id) {
+                  <label
+                    class="has-checked:ring-primary has-focus-visible:outline-ring cursor-pointer overflow-hidden rounded-lg border ring-transparent has-checked:ring-2 has-focus-visible:outline-2"
+                  >
+                    <input
+                      type="radio"
+                      name="terminal-theme"
+                      class="sr-only"
+                      [checked]="model().terminal_theme === scheme.id"
+                      (change)="setTerminalTheme(scheme.id)"
+                    />
+                    <span
+                      class="grid gap-1.5 p-3"
+                      [style.background-color]="scheme.colors.background"
+                      aria-hidden="true"
+                    >
+                      <span
+                        class="h-1.5 w-3/4 rounded-full opacity-90"
+                        [style.background-color]="scheme.colors.foreground"
+                      ></span>
+                      <span
+                        class="h-1.5 w-1/2 rounded-full opacity-60"
+                        [style.background-color]="scheme.colors.foreground"
+                      ></span>
+                      <span
+                        class="h-1.5 w-1/4 rounded-full"
+                        [style.background-color]="scheme.colors.cursor"
+                      ></span>
+                    </span>
+                    <span class="block px-3 py-2 text-xs font-medium">{{ scheme.name }}</span>
+                  </label>
+                }
+              </div>
+            </section>
+
+            <div class="grid gap-3 sm:grid-cols-[1fr_7rem]">
+              <div hlmField>
+                <label hlmFieldLabel for="set-font">Font</label>
+                <hlm-native-select
+                  selectId="set-font"
+                  class="w-full"
+                  [value]="fontName()"
+                  (valueChange)="setFont($event)"
+                >
+                  @for (font of fonts(); track font.name) {
+                    <option [value]="font.name">{{ font.label }}</option>
+                  }
+                </hlm-native-select>
+                <p hlmFieldDescription>The list shows fonts found on this device.</p>
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="set-size">Size</label>
+                <hlm-native-select
+                  selectId="set-size"
+                  class="w-full"
+                  [value]="'' + model().terminal_font_size"
+                  (valueChange)="setFontSize($event)"
+                >
+                  @for (size of fontSizes; track size) {
+                    <option [value]="'' + size">{{ size }} px</option>
+                  }
+                </hlm-native-select>
+              </div>
+            </div>
+
+            <div
+              class="overflow-x-auto rounded-lg border p-4 leading-relaxed whitespace-pre"
+              aria-label="Terminal preview"
+              role="img"
+              [style.background-color]="preview().colors.background"
+              [style.color]="preview().colors.foreground"
+              [style.font-family]="preview().font"
+              [style.font-size.px]="preview().size"
+            >
+              <div>
+                <span [style.color]="preview().colors.cursor">deploy&#64;web-01</span>:~$ uptime
+              </div>
+              <div>14:02:11 up 38 days, load average: 0.08, 0.11, 0.09</div>
+              <div>
+                <span [style.color]="preview().colors.cursor">deploy&#64;web-01</span>:~$
+                <span
+                  class="inline-block h-[1.1em] w-[0.55em] align-text-bottom"
+                  [style.background-color]="preview().colors.cursor"
+                ></span>
+              </div>
+            </div>
+          </div>
+
+          <div hlmTabsContent="desktop" class="grid gap-7 p-5">
+            <section class="grid gap-3" aria-labelledby="guacd-heading">
+              <div>
+                <h3 id="guacd-heading" class="font-medium">guacd</h3>
+                <p class="text-muted-foreground">
+                  RDP and VNC sessions go through a guacd you run.
+                </p>
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="set-guacd">Address</label>
+                <div class="flex gap-2">
+                  <input
+                    hlmInput
+                    id="set-guacd"
+                    class="min-w-0 flex-1"
+                    placeholder="127.0.0.1:4822"
+                    form="settings-form"
+                    [formField]="settingsForm.guacd_addr"
+                  />
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="outline"
+                    [disabled]="guacdCheck().running"
+                    (click)="testGuacd()"
+                  >
+                    <ng-icon name="lucidePlug" /> Test connection
+                  </button>
+                </div>
+              </div>
+              <app-check-results [state]="guacdCheck()" />
+            </section>
+
+            <section class="grid gap-3 border-t pt-6" aria-labelledby="files-heading">
+              <div>
+                <h3 id="files-heading" class="font-medium">Shared files</h3>
+                <p class="text-muted-foreground">
+                  Appears in Windows as the “Vantage” drive during RDP sessions.
+                </p>
+              </div>
+              @if (app.desktop()) {
+                <div hlmField>
+                  <label hlmFieldLabel for="set-shared">Folder</label>
+                  <input
+                    hlmInput
+                    id="set-shared"
+                    class="font-mono text-xs!"
+                    readonly
+                    [value]="model().shared_files_dir"
+                  />
+                </div>
+              } @else {
+                <div hlmField>
+                  <label hlmFieldLabel for="set-shared">Folder</label>
+                  <input
+                    hlmInput
+                    id="set-shared"
+                    class="font-mono text-xs!"
+                    form="settings-form"
+                    [formField]="settingsForm.shared_files_dir"
+                  />
+                </div>
+                <div hlmField>
+                  <label hlmFieldLabel for="set-drive">Path inside guacd</label>
+                  <input
+                    hlmInput
+                    id="set-drive"
+                    class="font-mono text-xs!"
+                    placeholder="Same as the folder above"
+                    form="settings-form"
+                    [formField]="settingsForm.guacd_drive_path"
+                  />
+                  <p hlmFieldDescription>Only needed if guacd mounts the folder somewhere else.</p>
+                </div>
+              }
+              <button
+                hlmBtn
+                type="button"
+                variant="outline"
+                class="justify-self-start"
+                [disabled]="sharedCheck().running"
+                (click)="testShared()"
+              >
+                <ng-icon name="lucideHardDrive" /> Test shared files
+              </button>
+              <app-check-results [state]="sharedCheck()" />
+
+              <details class="bg-muted/40 rounded-lg" [open]="sharedCheck().report?.ok === false">
+                <summary
+                  class="focus-visible:outline-ring cursor-pointer rounded-lg p-3 font-medium focus-visible:outline-2"
+                >
+                  How to run guacd for this setup
+                </summary>
+                <div class="grid gap-2 px-3 pb-3">
+                  <p class="text-muted-foreground">{{ setup().intro }}</p>
+                  <pre
+                    class="bg-background overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed"
+                    tabindex="0"
+                    >{{ setup().code }}</pre>
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="justify-self-start"
+                    (click)="copy(setup().code)"
+                  >
+                    <ng-icon name="lucideCopy" /> Copy
+                  </button>
+                </div>
+              </details>
+            </section>
+          </div>
+
+          @if (app.desktop()) {
+            <div hlmTabsContent="sync" class="grid gap-5 p-5">
+              <div class="bg-muted/40 grid gap-1.5 rounded-lg p-3" role="status">
+                @if (sync(); as s) {
+                  <p [class.text-destructive]="s.tone === 'error'">
+                    <strong>{{ s.label }}.</strong> {{ s.detail }}
+                  </p>
+                  <p class="text-muted-foreground text-xs">
+                    Last success:
+                    {{ fmtDateTime(inventory.syncStatus()?.last_success_at, 'never') }}
+                  </p>
+                  <button
+                    hlmBtn
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    class="justify-self-start"
+                    (click)="inventory.resync()"
+                  >
+                    Resync everything
+                  </button>
+                } @else {
+                  <p class="text-muted-foreground">Sync is off. This app is working on its own.</p>
+                }
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="set-sync-url">Sync server URL</label>
+                <input
+                  hlmInput
+                  id="set-sync-url"
+                  placeholder="https://vantage.example"
+                  form="settings-form"
+                  [formField]="settingsForm.sync_url"
+                />
+                <p hlmFieldDescription>Leave blank to use this app on its own.</p>
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="set-sync-key">Sync API key</label>
+                <input
+                  hlmInput
+                  id="set-sync-key"
+                  type="password"
+                  autocomplete="off"
+                  form="settings-form"
+                  [placeholder]="
+                    app.settings()?.sync_api_key_set
+                      ? 'Stored (leave blank to keep)'
+                      : 'Paste an API key from the server'
+                  "
+                  [formField]="settingsForm.sync_api_key"
+                />
+                <p hlmFieldDescription>Create it on the server, with the sync scope.</p>
+                @if (app.settings()?.sync_api_key_set) {
+                  <label class="flex items-center gap-2">
+                    <hlm-checkbox
+                      [checked]="removeSyncKey()"
+                      (checkedChange)="removeSyncKey.set($event)"
+                    />
+                    Remove the stored key when saving
+                  </label>
+                }
+              </div>
+            </div>
+          } @else {
+            <div hlmTabsContent="server" class="grid gap-5 p-5">
+              <div hlmField>
+                <label hlmFieldLabel for="set-listen">Listen address</label>
+                <input
+                  hlmInput
+                  id="set-listen"
+                  class="sm:max-w-xs"
+                  form="settings-form"
+                  [formField]="settingsForm.listen_addr"
+                />
+                <p hlmFieldDescription>
+                  The address and port the web app is served on. Takes effect after a restart. In
+                  Docker, change the published port as well.
+                </p>
+              </div>
+            </div>
+          }
+
+          <div hlmTabsContent="security" class="grid gap-7 p-5">
+            <section class="flex items-start justify-between gap-4">
+              <div>
+                <h3 id="audit-heading" class="font-medium">Connection audit log</h3>
+                <p class="text-muted-foreground">Records who connected to which host, and when.</p>
+              </div>
+              <hlm-switch
+                aria-labelledby="audit-heading"
+                [checked]="model().audit_log_enabled"
+                (checkedChange)="setAudit($event)"
+              />
+            </section>
+
+            <form
+              class="grid gap-3 border-t pt-6 sm:max-w-sm"
+              aria-labelledby="password-heading"
+              (submit)="changePassword($event)"
+            >
+              <div>
+                <h3 id="password-heading" class="font-medium">Change password</h3>
+                <p class="text-muted-foreground">
+                  Signs out every other session. Changes as soon as you update it.
+                </p>
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="pw-current">Current password</label>
+                <input
+                  hlmInput
+                  id="pw-current"
+                  type="password"
+                  autocomplete="current-password"
+                  [formField]="passwordForm.current"
+                />
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="pw-next">New password</label>
+                <input
+                  hlmInput
+                  id="pw-next"
+                  type="password"
+                  autocomplete="new-password"
+                  [formField]="passwordForm.next"
+                />
+              </div>
+              <div hlmField>
+                <label hlmFieldLabel for="pw-confirm">Confirm new password</label>
+                <input
+                  hlmInput
+                  id="pw-confirm"
+                  type="password"
+                  autocomplete="new-password"
+                  [formField]="passwordForm.confirm"
+                />
+              </div>
+              @if (passwordError()) {
+                <p class="text-destructive" role="alert">{{ passwordError() }}</p>
+              }
+              <button
+                hlmBtn
+                type="submit"
+                variant="outline"
+                class="justify-self-start"
+                [disabled]="passwordBusy()"
+              >
+                @if (passwordBusy()) {
+                  <hlm-spinner />
+                }
+                Update password
+              </button>
+            </form>
+          </div>
+
+          <div hlmTabsContent="backup" class="grid gap-4 p-5">
+            <p class="text-muted-foreground">
+              A backup holds hosts, folders, identities, remotes, snippets and known hosts. It
+              includes passwords and keys in plain text.
+            </p>
+            <section
+              class="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
+            >
+              <div>
+                <h3 class="font-medium">Download</h3>
+                <p class="text-muted-foreground">Save everything to a JSON file.</p>
+              </div>
+              <button hlmBtn type="button" variant="outline" (click)="exportBackup()">
+                <ng-icon name="lucideDownload" /> Download backup
+              </button>
+            </section>
+            <section
+              class="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"
+            >
+              <div>
+                <h3 class="font-medium">Import</h3>
+                <p class="text-muted-foreground">Merge a backup into what you have.</p>
+              </div>
+              <label
+                class="border-input hover:bg-muted has-focus-visible:ring-ring/50 inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-medium has-focus-visible:ring-3"
+              >
+                <ng-icon name="lucideUpload" /> Import backup
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  class="sr-only"
+                  (change)="importBackup($event)"
+                />
+              </label>
+            </section>
+          </div>
+        </div>
+      </hlm-tabs>
+
+      <footer class="bg-muted/30 flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
+        <p class="mr-auto min-w-0" role="status">
+          @if (error()) {
+            <span class="text-destructive">{{ error() }}</span>
+          } @else if (dirty()) {
+            <span class="text-muted-foreground">Unsaved changes</span>
+          }
+        </p>
+        <button hlmBtn type="button" variant="outline" (click)="requestClose()">
+          {{ dirty() ? 'Cancel' : 'Close' }}
+        </button>
+        <button hlmBtn type="submit" form="settings-form" [disabled]="busy() || !dirty()">
+          @if (busy()) {
+            <hlm-spinner />
+          }
+          Save changes
+        </button>
+      </footer>
+    }
+
+    <!-- Last in the dialog, so that opening it focuses the content rather than this. -->
+    <button
+      hlmBtn
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      class="absolute end-4 top-4"
+      aria-label="Close"
+      (click)="requestClose()"
+    >
+      <ng-icon name="lucideX" />
+    </button>
+  </hlm-dialog-content>
+</hlm-dialog>

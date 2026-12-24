@@ -274,16 +274,26 @@ func (e *S3Explorer) Delete(path string) error {
 		return err
 	}
 
-	// Try to delete the exact object (might be a file or a folder marker)
+	// A file and a folder may share a name. Deleting the file must not take the
+	// folder's contents with it. Folder paths from ListDir end in "/".
+	isFile := false
+	if !strings.HasSuffix(subpath, "/") {
+		_, headErr := e.client.HeadObject(context.TODO(), &s3.HeadObjectInput{
+			Bucket: aws.String(bucket),
+			Key:    aws.String(subpath),
+		})
+		isFile = headErr == nil
+	}
+
 	_, err = e.client.DeleteObject(context.TODO(), &s3.DeleteObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(subpath),
 	})
-	if err != nil {
-		// Ignore error; it might just be a prefix with no exact marker
+	if isFile || err != nil {
+		return err
 	}
 
-	// Also treat subpath as a folder prefix and delete all matching objects
+	// Otherwise it is a folder: delete everything under the prefix
 	prefix := subpath
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"

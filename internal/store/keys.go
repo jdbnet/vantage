@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -250,7 +251,7 @@ func (s *Store) DefaultSettings() model.Settings {
 		ListenAddr:         ":7687",
 		GuacdAddr:          "127.0.0.1:4822",
 		TerminalTheme:      "default",
-		TerminalFontFamily: "DM Mono, ui-monospace, monospace",
+		TerminalFontFamily: "JetBrains Mono, ui-monospace, monospace",
 		TerminalFontSize:   14,
 		DisplayColorDepth:  24,
 		DisplayWidth:       1920,
@@ -259,6 +260,16 @@ func (s *Store) DefaultSettings() model.Settings {
 		AuditLogEnabled:    false,
 		ReplicaID:          s.replicaID,
 	}
+}
+
+// Terminal text outside this range is unreadable or leaves too few columns.
+const (
+	minFontSize = 10
+	maxFontSize = 24
+)
+
+func clampFontSize(n int) int {
+	return min(max(n, minFontSize), maxFontSize)
 }
 
 func NormalizeAccentColor(s string) (string, bool) {
@@ -299,7 +310,7 @@ func (s *Store) LoadSettings() (model.Settings, error) {
 	if v, ok, _ := s.Meta("terminal_font_size"); ok {
 		var n int
 		if _, err := fmt.Sscanf(v, "%d", &n); err == nil && n > 0 {
-			st.TerminalFontSize = n
+			st.TerminalFontSize = clampFontSize(n)
 		}
 	}
 	if v, ok, _ := s.Meta("display_color_depth"); ok {
@@ -355,6 +366,13 @@ func (s *Store) SaveSettings(patch map[string]string) error {
 				return fmt.Errorf("invalid accent_color")
 			}
 			v = n
+		}
+		if k == "terminal_font_size" {
+			var n int
+			if _, err := fmt.Sscanf(v, "%d", &n); err != nil {
+				return fmt.Errorf("invalid terminal_font_size")
+			}
+			v = strconv.Itoa(clampFontSize(n))
 		}
 		if err := s.SetMeta(k, v); err != nil {
 			return err

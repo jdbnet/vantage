@@ -1,0 +1,169 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css';
+@import 'tw-animate-css';
+@import '@spartan-ng/brain/hlm-tailwind-preset.css';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@xterm/xterm/css/xterm.css';
+
+/* Shares its tokens with the other JDB-NET apps: one neutral base, one accent, status colours only for status. */
+:root {
+  color-scheme: light;
+  --font-sans: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --radius: 0.75rem;
+  --background: oklch(0.985 0.004 264);
+  --foreground: oklch(0.2 0.004 264);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.004 264);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.004 264);
+  --primary: #0c8a63;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.962 0.004 264);
+  --secondary-foreground: oklch(0.2 0.004 264);
+  --muted: oklch(0.962 0.004 264);
+  --muted-foreground: oklch(0.5 0.004 264);
+  --accent: oklch(0.955 0.004 264);
+  --accent-foreground: oklch(0.2 0.004 264);
+  --destructive: oklch(0.56 0.215 27.3);
+  --border: oklch(0.2 0.01 264 / 0.09);
+  --input: oklch(0.2 0.01 264 / 0.14);
+  --ring: #0c8a63;
+  --soft-foreground: oklch(0.36 0.004 264);
+  --subtle-foreground: oklch(0.55 0.004 264);
+  --success: #12814d;
+  --warning: #a95f05;
+  --danger: #d0353c;
+  --surface: oklch(0.963 0.004 264);
+  --chart-1: #0c8a63;
+  --chart-2: #0389d6;
+  --chart-3: #c2710c;
+  --chart-4: #dc3b42;
+  --chart-5: oklch(0.52 0.004 264);
+  --sidebar: oklch(0.972 0.004 264);
+  --sidebar-foreground: oklch(0.2 0.004 264);
+  --sidebar-primary: #0c8a63;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: oklch(0.935 0.004 264);
+  --sidebar-accent-foreground: oklch(0.2 0.004 264);
+  --sidebar-border: oklch(0.2 0.01 264 / 0.07);
+  --sidebar-ring: #0c8a63;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: oklch(0.165 0.004 264);
+  --foreground: oklch(0.97 0.004 264);
+  --card: oklch(0.19 0.004 264);
+  --card-foreground: oklch(0.97 0.004 264);
+  --popover: oklch(0.21 0.004 264);
+  --popover-foreground: oklch(0.97 0.004 264);
+  --primary: #1ebe8a;
+  --primary-foreground: #04140e;
+  --secondary: oklch(0.23 0.004 264);
+  --secondary-foreground: oklch(0.97 0.004 264);
+  --muted: oklch(0.23 0.004 264);
+  --muted-foreground: oklch(0.72 0.004 264);
+  --accent: oklch(0.245 0.004 264);
+  --accent-foreground: oklch(0.97 0.004 264);
+  --destructive: oklch(0.69 0.17 22.5);
+  --border: oklch(1 0 0 / 0.08);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: #1ebe8a;
+  --soft-foreground: oklch(0.86 0.004 264);
+  --subtle-foreground: oklch(0.62 0.004 264);
+  --success: #34b87c;
+  --warning: #e3a33f;
+  --danger: #dc3b42;
+  --surface: var(--card);
+  --chart-1: #1ebe8a;
+  --chart-2: #4aa8ff;
+  --chart-3: #e3a33f;
+  --chart-4: oklch(0.69 0.17 22.5);
+  --chart-5: oklch(0.7 0.004 264);
+  --sidebar: oklch(0.135 0.004 264);
+  --sidebar-foreground: oklch(0.97 0.004 264);
+  --sidebar-primary: #1ebe8a;
+  --sidebar-primary-foreground: #04140e;
+  --sidebar-accent: oklch(0.21 0.004 264);
+  --sidebar-accent-foreground: oklch(0.97 0.004 264);
+  --sidebar-border: oklch(1 0 0 / 0.06);
+  --sidebar-ring: #1ebe8a;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --color-soft: var(--soft-foreground);
+  --color-subtle: var(--subtle-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-surface: var(--surface);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+}
+
+html {
+  accent-color: var(--primary);
+}
+
+/* Cards are borderless: they sit on the page as a slightly different surface. */
+[data-slot='sidebar-inset'] [data-slot='card'] {
+  border-color: transparent;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+  background: var(--surface);
+}
+[data-slot='button']:not([data-disabled]):active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Session styles are global so that they are copied into pop-out windows. */
+.terminal-host .xterm {
+  height: 100%;
+  padding: 8px 0;
+}
+.terminal-host .xterm-viewport {
+  background-color: transparent !important;
+}
+.guac-display {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+  cursor: none;
+  user-select: none;
+}
+.guac-display.guac-mac-cursor {
+  cursor: default;
+}
+/* A full-screen pane fills the screen rather than keeping its place in the layout. */
+:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}

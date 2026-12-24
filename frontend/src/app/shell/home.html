@@ -1,0 +1,176 @@
+<div class="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 lg:gap-6 lg:p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-muted-foreground text-sm">Your hosts and recent connections at a glance.</p>
+    <div class="flex gap-2">
+      <button hlmBtn size="sm" variant="outline" (click)="workspace.openDialog({ type: 'quick' })">
+        <ng-icon name="lucideZap" /> Quick connect
+      </button>
+      <button hlmBtn size="sm" (click)="workspace.openDialog({ type: 'host' })">
+        <ng-icon name="lucidePlus" /> Add host
+      </button>
+    </div>
+  </div>
+
+  <div class="grid gap-4 @xl/main:grid-cols-2 @4xl/main:grid-cols-4">
+    <section hlmCard size="sm" aria-label="Host health">
+      <div hlmCardContent class="flex h-full flex-col gap-3">
+        <div class="text-muted-foreground flex items-center gap-2 text-sm">
+          <ng-icon name="lucideServer" aria-hidden="true" /> Hosts online
+        </div>
+        <p class="text-3xl font-semibold tabular-nums">{{ health().up }}<span class="text-muted-foreground text-lg font-normal"> / {{ health().total }}</span></p>
+        <div class="bg-muted mt-auto flex h-2 overflow-hidden rounded-full" aria-hidden="true">
+          <span class="bg-success" [style.width.%]="health().upPct"></span>
+          <span class="bg-danger" [style.width.%]="health().downPct"></span>
+        </div>
+        <p class="text-muted-foreground text-sm">{{ health().up }} up · {{ health().down }} unreachable</p>
+      </div>
+    </section>
+
+    <section hlmCard size="sm" aria-label="Protocols">
+      <div hlmCardContent class="flex h-full flex-col gap-3">
+        <div class="text-muted-foreground flex items-center gap-2 text-sm">
+          <ng-icon name="lucideActivity" aria-hidden="true" /> Protocols
+        </div>
+        <p class="text-3xl font-semibold tabular-nums">{{ health().total }}<span class="text-muted-foreground text-lg font-normal"> saved</span></p>
+        <div class="bg-muted mt-auto flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+          @for (p of protocols(); track p.label) {
+            <span [class]="p.color" [style.width.%]="p.pct"></span>
+          }
+        </div>
+        <ul class="text-muted-foreground flex gap-3 text-sm">
+          @for (p of protocols(); track p.label) {
+            <li class="flex items-center gap-1.5"><span class="size-2 rounded-full" [class]="p.color" aria-hidden="true"></span>{{ p.count }} {{ p.label }}</li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section hlmCard size="sm" aria-label="Sessions">
+      <div hlmCardContent class="flex h-full flex-col gap-3">
+        <div class="text-muted-foreground flex items-center gap-2 text-sm">
+          <ng-icon name="lucideTerminal" aria-hidden="true" /> Open sessions
+        </div>
+        <p class="text-3xl font-semibold tabular-nums">{{ workspace.tabs().length }}</p>
+        <div class="mt-auto flex flex-wrap gap-1">
+          @for (tab of workspace.tabs().slice(0, 4); track tab.id) {
+            <button hlmBtn size="xs" variant="secondary" (click)="workspace.view.set('sessions'); workspace.show(tab.id)">{{ tab.label }}</button>
+          } @empty {
+            <p class="text-muted-foreground text-sm">Nothing connected.</p>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section hlmCard size="sm" aria-label="Library">
+      <div hlmCardContent class="grid h-full content-between gap-1">
+        <button type="button" class="hover:bg-muted flex min-h-9 items-center gap-2 rounded-md px-2 text-sm" (click)="workspace.openDialog({ type: 'identities' })">
+          <ng-icon name="lucideKeyRound" class="text-muted-foreground" aria-hidden="true" />
+          <span class="flex-1 text-left">Identities</span>
+          <span class="font-semibold tabular-nums">{{ inventory.identities().length }}</span>
+        </button>
+        <button type="button" class="hover:bg-muted flex min-h-9 items-center gap-2 rounded-md px-2 text-sm" (click)="workspace.openDialog({ type: 'snippets' })">
+          <ng-icon name="lucideSquareTerminal" class="text-muted-foreground" aria-hidden="true" />
+          <span class="flex-1 text-left">Snippets</span>
+          <span class="font-semibold tabular-nums">{{ inventory.snippets().length }}</span>
+        </button>
+        <button type="button" class="hover:bg-muted flex min-h-9 items-center gap-2 rounded-md px-2 text-sm" (click)="workspace.view.set('files')">
+          <ng-icon name="lucideFolderTree" class="text-muted-foreground" aria-hidden="true" />
+          <span class="flex-1 text-left">File manager</span>
+          <span class="text-muted-foreground" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid items-start gap-4 lg:gap-6 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
+    <section class="flex min-w-0 flex-col gap-3" aria-labelledby="hosts-heading">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="hosts-heading" class="font-semibold">All hosts</h2>
+        <div class="relative w-full max-w-64">
+          <ng-icon name="lucideSearch" class="text-muted-foreground pointer-events-none absolute top-2 left-2.5" aria-hidden="true" />
+          <input hlmInput type="search" class="h-8 w-full pl-8" aria-label="Filter hosts" placeholder="Filter by name, address or tag" [value]="filter()" (input)="filter.set($any($event.target).value)" />
+        </div>
+      </div>
+
+      @if (rows().length) {
+        <div class="@container overflow-hidden rounded-xl border">
+          <table hlmTable>
+            <thead hlmTableHeader class="bg-muted/60">
+              <tr hlmTableRow>
+                <th hlmTableHead class="pl-4">Host</th>
+                <th hlmTableHead>Status</th>
+                <th hlmTableHead class="hidden @2xl:table-cell">Folder</th>
+                <th hlmTableHead class="hidden @lg:table-cell">Last used</th>
+                <th hlmTableHead class="pr-4"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody hlmTableBody>
+              @for (host of rows(); track host.id) {
+                <tr hlmTableRow>
+                  <td hlmTableCell class="w-full max-w-0 pl-4 @lg:w-2/5">
+                    <button type="button" class="flex w-full items-center gap-3 text-left" (click)="workspace.openHost(host)">
+                      <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
+                        <ng-icon [name]="host.protocol === 'ssh' ? 'lucideTerminal' : 'lucideMonitor'" />
+                      </span>
+                      <span class="min-w-0">
+                        <span class="block truncate font-medium">{{ host.label }}</span>
+                        <span class="text-muted-foreground block truncate font-mono text-xs">{{ host.hostname }}:{{ host.port }}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td hlmTableCell>
+                    <span hlmBadge variant="outline">
+                      <span
+                        class="size-1.5 rounded-full"
+                        [class]="{ up: 'bg-success', down: 'bg-danger', unknown: 'bg-muted-foreground' }[inventory.reachability(host.id)]"
+                        aria-hidden="true"
+                      ></span>
+                      {{ { up: 'Online', down: 'Offline', unknown: 'Checking' }[inventory.reachability(host.id)] }}
+                    </span>
+                  </td>
+                  <td hlmTableCell class="text-muted-foreground hidden @2xl:table-cell">{{ folder(host) }}</td>
+                  <td hlmTableCell class="text-muted-foreground hidden @lg:table-cell">{{ ago(host.last_connected_at) }}</td>
+                  <td hlmTableCell class="pr-4 text-right">
+                    <button hlmBtn size="xs" variant="secondary" [attr.aria-label]="'Connect to ' + host.label" (click)="workspace.openHost(host)">Connect</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div hlmEmpty class="border">
+          <div hlmEmptyHeader>
+            <div hlmEmptyMedia variant="icon"><ng-icon name="lucideServer" /></div>
+            <div hlmEmptyTitle>{{ inventory.hosts().length ? 'No hosts match' : 'No hosts yet' }}</div>
+            <div hlmEmptyDescription>{{ inventory.hosts().length ? 'Try a different filter.' : 'Add your first host to start connecting.' }}</div>
+          </div>
+        </div>
+      }
+    </section>
+
+    <section hlmCard size="sm" aria-labelledby="activity-heading">
+      <div hlmCardHeader>
+        <h2 hlmCardTitle id="activity-heading">Recent activity</h2>
+      </div>
+      <div hlmCardContent>
+        <ul class="grid gap-1">
+          @for (item of activity(); track item.key) {
+            <li>
+              <button type="button" class="hover:bg-muted flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left" (click)="connect(item.hostId)">
+                <span class="bg-primary size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium">{{ item.label }}</span>
+                  <span class="text-muted-foreground block truncate text-xs">{{ item.detail }}</span>
+                </span>
+                <span class="text-muted-foreground shrink-0 text-xs">{{ item.when }}</span>
+              </button>
+            </li>
+          } @empty {
+            <li class="text-muted-foreground text-sm">Connections show up here.</li>
+          }
+        </ul>
+      </div>
+    </section>
+  </div>
+</div>

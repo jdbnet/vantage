@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/jdbnet/vantage/internal/cryptox"
 	"github.com/jdbnet/vantage/internal/model"
 	"github.com/jdbnet/vantage/internal/store"
@@ -24,7 +22,7 @@ type Status struct {
 	Enabled       bool    `json:"enabled"`
 	Configured    bool    `json:"configured"`
 	VaultLocked   bool    `json:"vault_locked"`
-	WSConnected   bool    `json:"ws_connected"`
+	Connected     bool    `json:"connected"`
 	LastSuccessAt *string `json:"last_success_at"`
 	LastError     string  `json:"last_error"`
 	LastErrorAt   *string `json:"last_error_at"`
@@ -41,30 +39,27 @@ type Client struct {
 
 	mu            sync.Mutex
 	stopped       bool
-	lastPush      int64
+	resync        bool
 	configured    bool
 	vaultLocked   bool
-	wsConnected   bool
+	connected     bool
 	lastSuccessAt time.Time
 	lastError     string
 	lastErrorAt   time.Time
 
 	needSnapshot bool
 	pushRejects  int
-
-	wsMu sync.Mutex
-	ws   *websocket.Conn
+	pullRejects  int
 }
 
 func StartClient(st *store.Store, boxFn func() *cryptox.Box, dataDir string) *Client {
 	c := &Client{
-		st:           st,
-		boxFn:        boxFn,
-		dataDir:      dataDir,
-		stop:         make(chan struct{}),
-		kick:         make(chan struct{}, 1),
-		fileKick:     make(chan struct{}, 1),
-		needSnapshot: false,
+		st:       st,
+		boxFn:    boxFn,
+		dataDir:  dataDir,
+		stop:     make(chan struct{}),
+		kick:     make(chan struct{}, 1),
+		fileKick: make(chan struct{}, 1),
 	}
 	go c.loop()
 	go c.fileLoop()
@@ -73,36 +68,28 @@ func StartClient(st *store.Store, boxFn func() *cryptox.Box, dataDir string) *Cl
 
 func (c *Client) Stop() {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.stopped {
-		c.mu.Unlock()
 		return
 	}
 	c.stopped = true
 	close(c.stop)
-	c.mu.Unlock()
-	c.closeWS()
 }
 
+// Kick asks for a full resync. The sync loop does the reset itself, so a cycle
+// that is already running cannot overwrite it.
 func (c *Client) Kick() {
 	c.mu.Lock()
-	c.lastPush = 0
-	c.needSnapshot = true
-	c.pushRejects = 0
+	c.resync = true
 	c.lastError = ""
 	c.mu.Unlock()
-	if c.st != nil {
-		_ = c.st.SetMeta(syncPullHeadKey, "0")
-	}
-	c.closeWS()
 	select {
 	case c.kick <- struct{}{}:
 	default:
 	}
-	if c.fileKick != nil {
-		select {
-		case c.fileKick <- struct{}{}:
-		default:
-		}
+	select {
+	case c.fileKick <- struct{}{}:
+	default:
 	}
 }
 
@@ -113,7 +100,7 @@ func (c *Client) Status() Status {
 		Enabled:     true,
 		Configured:  c.configured,
 		VaultLocked: c.vaultLocked,
-		WSConnected: c.wsConnected,
+		Connected:   c.connected,
 		LastError:   c.lastError,
 	}
 	if !c.lastSuccessAt.IsZero() {
@@ -127,79 +114,85 @@ func (c *Client) Status() Status {
 	return st
 }
 
+const (
+	syncInterval = 2 * time.Second
+	// While the server cannot be reached, retries slow down to this.
+	syncMaxBackoff = 20 * time.Second
+)
+
 func (c *Client) loop() {
-	ticker := time.NewTicker(3 * time.Second)
-	defer ticker.Stop()
+	wait := syncInterval
 	for {
 		select {
 		case <-c.stop:
 			return
 		default:
 		}
-		c.pushPull()
-		select {
-		case <-c.stop:
-			return
-		case <-c.kick:
-			continue
-		default:
+		if c.pushPull() {
+			wait = syncInterval
+		} else if wait = wait * 2; wait > syncMaxBackoff {
+			wait = syncMaxBackoff
 		}
-		c.connectWS()
 		select {
 		case <-c.stop:
 			return
 		case <-c.kick:
-			continue
-		case <-ticker.C:
+			wait = syncInterval
+		case <-time.After(wait):
 		}
 	}
 }
 
-func (c *Client) pushPull() {
+// pushPull sends local changes and fetches remote ones. It reports false when
+// the server could not be reached or refused, so the caller can back off.
+func (c *Client) pushPull() bool {
 	settings, err := c.st.LoadSettings()
 	if err != nil || settings.SyncURL == "" {
 		c.setIdle(false, false)
-		return
+		return true
 	}
 	key, ok, _ := c.st.SyncAPIKey()
 	if !ok || key == "" {
 		c.setIdle(false, false)
-		return
+		return true
 	}
 	box := c.boxFn()
 	if box == nil {
 		c.setIdle(true, true)
-		return
+		return true
 	}
 	c.setIdle(true, false)
 	base := strings.TrimRight(settings.SyncURL, "/")
+
 	c.mu.Lock()
-	lastPush := c.lastPush
+	if c.resync {
+		c.resync, c.needSnapshot = false, true
+		c.pushRejects, c.pullRejects = 0, 0
+		_ = c.st.SetMeta(syncPushHeadKey, "0")
+		_ = c.st.SetMeta(syncPullHeadKey, "0")
+	}
 	wantSnapshot := c.needSnapshot
 	c.mu.Unlock()
-	c.push(box, base, key, lastPush)
+
+	pushed := c.push(box, base, key)
 	if wantSnapshot {
-		if err := pullSnapshot(c.st, box, base, key); err != nil {
-			if !isHTTPStatus(err, 404) {
-				c.setError(fmt.Errorf("sync snapshot: %w", err))
-				log.Printf("sync snapshot: %v", err)
-			}
+		if err := pullSnapshot(c.st, box, base, key); err != nil && !isHTTPStatus(err, 404) {
+			c.fail(fmt.Errorf("sync snapshot: %w", err))
 		}
 		c.mu.Lock()
 		c.needSnapshot = false
 		c.mu.Unlock()
 	}
-	if err := pullRemote(c.st, box, base, key); err != nil {
-		c.setError(err)
-		log.Printf("sync pull: %v", err)
-		return
+	if !c.pull(box, base, key) || !pushed {
+		return false
 	}
 	c.setSuccess()
+	return true
 }
 
-// A batch the server cannot apply is retried, then passed over so that later
+// A batch that cannot be applied is retried, then passed over so that later
 // changes still sync.
-const maxPushRejects = 5
+const maxRejects = 5
 
 const skippedPrefix = "sync skipped changes:"
 
@@ -209,25 +202,69 @@ type rejectedPush struct {
 
 func (e rejectedPush) Error() string { return "push: the server could not apply every change" }
 
-func (c *Client) push(box *cryptox.Box, base, key string, last int64) {
-	err := pushLocal(c.st, box, base, key, &last)
-	c.mu.Lock()
+func (c *Client) push(box *cryptox.Box, base, key string) bool {
+	err := pushLocal(c.st, box, base, key)
+	if err == nil {
+		c.mu.Lock()
+		c.pushRejects = 0
+		c.mu.Unlock()
+		return true
+	}
 	var rejected rejectedPush
-	switch {
-	case err == nil:
-		c.lastPush, c.pushRejects = last, 0
-	case errors.As(err, &rejected):
+	if errors.As(err, &rejected) {
+		c.mu.Lock()
 		c.pushRejects++
-		if c.pushRejects >= maxPushRejects {
-			c.lastPush, c.pushRejects = rejected.seq, 0
+		skip := c.pushRejects >= maxRejects
+		if skip {
+			c.pushRejects = 0
+		}
+		c.mu.Unlock()
+		if skip {
+			_ = savePushHead(c.st, rejected.seq)
 			err = fmt.Errorf("%s the server rejected some; use Resync to try again", skippedPrefix)
 		}
 	}
-	c.mu.Unlock()
-	if err != nil {
-		c.setError(err)
-		log.Printf("sync push: %v", err)
+	c.fail(err)
+	return false
+}
+
+func (c *Client) pull(box *cryptox.Box, base, key string) bool {
+	head, err := pullRemote(c.st, box, base, key)
+	if err == nil {
+		c.mu.Lock()
+		c.pullRejects = 0
+		c.mu.Unlock()
+		return true
 	}
+	var rejected rejectedPull
+	if errors.As(err, &rejected) {
+		c.mu.Lock()
+		c.pullRejects++
+		skip := c.pullRejects >= maxRejects
+		if skip {
+			c.pullRejects = 0
+		}
+		c.mu.Unlock()
+		if skip {
+			_ = savePullHead(c.st, head)
+			err = fmt.Errorf("%s some changes from the server could not be applied; use Resync to try again", skippedPrefix)
+		}
+	}
+	c.fail(err)
+	return false
+}
+
+// fail records an error, logging it only when it differs from the last one so
+// that an unreachable server does not fill the log.
+func (c *Client) fail(err error) {
+	c.mu.Lock()
+	c.connected = false
+	repeat := c.lastError == err.Error()
+	c.mu.Unlock()
+	if !repeat {
+		log.Printf("sync: %v", err)
+	}
+	c.setError(err)
 }
 
 func (c *Client) setIdle(configured, vaultLocked bool) {
@@ -254,6 +291,7 @@ func (c *Client) setError(err error) {
 
 func (c *Client) setSuccess() {
 	c.mu.Lock()
+	c.connected = true
 	c.lastSuccessAt = time.Now()
 	if !strings.HasPrefix(c.lastError, "shared files:") && !strings.HasPrefix(c.lastError, skippedPrefix) {
 		c.lastError = ""
@@ -269,86 +307,92 @@ func (c *Client) clearFileError() {
 	c.mu.Unlock()
 }
 
-func (c *Client) closeWS() {
-	c.wsMu.Lock()
-	conn := c.ws
-	c.ws = nil
-	c.wsMu.Unlock()
-	if conn != nil {
-		_ = conn.Close()
-	}
-	c.mu.Lock()
-	c.wsConnected = false
-	c.mu.Unlock()
-}
-
-func (c *Client) setWS(conn *websocket.Conn) {
-	c.wsMu.Lock()
-	c.ws = conn
-	c.wsMu.Unlock()
-	c.mu.Lock()
-	c.wsConnected = conn != nil
-	c.mu.Unlock()
-}
-
-func authHeader(key string) http.Header {
-	h := http.Header{}
-	h.Set("Authorization", "Bearer "+key)
-	return h
-}
-
 func httpStatusError(op string, status int) error {
 	return fmt.Errorf("%s: HTTP %d", op, status)
 }
 
-const syncPullHeadKey = "sync_pull_head"
+// apiHTTP bounds sync requests so a stalled server cannot stop syncing for good.
+var apiHTTP = &http.Client{Timeout: 2 * time.Minute}
 
-func pushLocal(st *store.Store, box *cryptox.Box, base, key string, last *int64) error {
-	ops, head, err := st.LocalChangesSince(*last, store.DefaultChangePage)
-	if err != nil {
-		return err
+const (
+	syncPullHeadKey = "sync_pull_head"
+	syncPushHeadKey = "sync_push_head"
+)
+
+// pushLocal sends every change made on this replica since the last push. They go
+// in one request so that a change never arrives ahead of the row it refers to.
+func pushLocal(st *store.Store, box *cryptox.Box, base, key string) error {
+	since := loadHead(st, syncPushHeadKey)
+	var ops []model.ChangeOp
+	head := since
+	for {
+		page, next, err := st.LocalChangesSince(head, store.DefaultChangePage)
+		if err != nil {
+			return err
+		}
+		head = next
+		ops = append(ops, page...)
+		if len(page) < store.DefaultChangePage {
+			break
+		}
 	}
 	if len(ops) == 0 {
-		*last = head
-		return nil
+		if head == since {
+			return nil
+		}
+		return savePushHead(st, head)
 	}
 	out := make([]model.ChangeOp, 0, len(ops))
 	for _, op := range ops {
 		out = append(out, RewriteOp(box, op, true))
 	}
-	body, _ := json.Marshal(map[string]any{"ops": out})
+	body, err := json.Marshal(map[string]any{"ops": out})
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequest(http.MethodPost, base+"/api/sync/push", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := apiHTTP.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	last := ops[len(ops)-1].Seq
 	if resp.StatusCode == http.StatusUnprocessableEntity {
-		return rejectedPush{seq: ops[len(ops)-1].Seq}
+		return rejectedPush{seq: last}
 	}
 	if resp.StatusCode >= 300 {
 		return httpStatusError("push", resp.StatusCode)
 	}
-	*last = ops[len(ops)-1].Seq
-	return nil
+	return savePushHead(st, last)
 }
 
-func pullRemote(st *store.Store, box *cryptox.Box, base, key string) error {
-	since := loadPullHead(st)
+type rejectedPull struct {
+	err error
+}
+
+func (e rejectedPull) Error() string { return "pull: " + e.err.Error() }
+
+// pullRemote fetches every outstanding page before applying any of them, so that
+// a row on a later page can satisfy a reference from an earlier one. It returns
+// the position reached.
+func pullRemote(st *store.Store, box *cryptox.Box, base, key string) (int64, error) {
+	saved := loadHead(st, syncPullHeadKey)
+	since := saved
+	var ops []model.ChangeOp
 	for page := 0; page < 64; page++ {
 		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/sync/changes?since=%d", base, since), nil)
 		if err != nil {
-			return err
+			return since, err
 		}
 		req.Header.Set("Authorization", "Bearer "+key)
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := apiHTTP.Do(req)
 		if err != nil {
-			return err
+			return since, err
 		}
 		var body struct {
 			Ops  []model.ChangeOp `json:"ops"`
@@ -358,25 +402,28 @@ func pullRemote(st *store.Store, box *cryptox.Box, base, key string) error {
 		err = json.NewDecoder(resp.Body).Decode(&body)
 		_ = resp.Body.Close()
 		if resp.StatusCode >= 300 {
-			return httpStatusError("pull", resp.StatusCode)
+			return since, httpStatusError("pull", resp.StatusCode)
 		}
 		if err != nil {
-			return err
+			return since, err
 		}
-		if err := applyPulledOps(st, box, body.Ops); err != nil {
-			return err
-		}
+		ops = append(ops, body.Ops...)
 		if body.Head > since {
 			since = body.Head
 		}
-		if err := savePullHead(st, since); err != nil {
-			return err
-		}
 		if !body.More || len(body.Ops) == 0 {
-			return nil
+			break
 		}
 	}
-	return nil
+	if len(ops) > 0 {
+		if err := applyPulledOps(st, box, ops); err != nil {
+			return since, rejectedPull{err}
+		}
+	}
+	if since == saved {
+		return since, nil
+	}
+	return since, savePullHead(st, since)
 }
 
 func applyPulledOps(st *store.Store, box *cryptox.Box, ops []model.ChangeOp) error {
@@ -393,7 +440,7 @@ func pullSnapshot(st *store.Store, box *cryptox.Box, base, key string) error {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := apiHTTP.Do(req)
 	if err != nil {
 		return err
 	}
@@ -505,11 +552,8 @@ func isHTTPStatus(err error, status int) bool {
 	return strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", status))
 }
 
-func loadPullHead(st *store.Store) int64 {
-	if st == nil {
-		return 0
-	}
-	v, ok, err := st.Meta(syncPullHeadKey)
+func loadHead(st *store.Store, key string) int64 {
+	v, ok, err := st.Meta(key)
 	if err != nil || !ok {
 		return 0
 	}
@@ -521,93 +565,9 @@ func loadPullHead(st *store.Store) int64 {
 }
 
 func savePullHead(st *store.Store, head int64) error {
-	if st == nil {
-		return nil
-	}
 	return st.SetMeta(syncPullHeadKey, strconv.FormatInt(head, 10))
 }
 
-func (c *Client) connectWS() {
-	settings, err := c.st.LoadSettings()
-	if err != nil || settings.SyncURL == "" {
-		return
-	}
-	key, ok, _ := c.st.SyncAPIKey()
-	if !ok || key == "" {
-		return
-	}
-	box := c.boxFn()
-	if box == nil {
-		return
-	}
-	base := strings.TrimRight(settings.SyncURL, "/")
-	u, err := url.Parse(base)
-	if err != nil {
-		c.setError(err)
-		return
-	}
-	if u.Scheme == "https" {
-		u.Scheme = "wss"
-	} else {
-		u.Scheme = "ws"
-	}
-	u.Path = "/ws/sync"
-	conn, _, err := websocket.DefaultDialer.Dial(u.String(), authHeader(key))
-	if err != nil {
-		return
-	}
-	c.setWS(conn)
-	defer c.closeWS()
-	since := loadPullHead(c.st)
-	if err := conn.WriteJSON(map[string]any{"type": "hello", "since": since}); err != nil {
-		c.setError(err)
-		return
-	}
-	for {
-		select {
-		case <-c.stop:
-			return
-		default:
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(45 * time.Second))
-		_, data, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		var msg struct {
-			Type string           `json:"type"`
-			Ops  []model.ChangeOp `json:"ops"`
-			Head int64            `json:"head"`
-			More bool             `json:"more"`
-		}
-		if json.Unmarshal(data, &msg) != nil {
-			continue
-		}
-		if msg.Type == "ops" {
-			if err := applyPulledOps(c.st, box, msg.Ops); err != nil {
-				// Reconnect and ask again from the saved position.
-				c.setError(err)
-				return
-			}
-			if len(msg.Ops) > 0 {
-				c.setSuccess()
-			}
-			if msg.More {
-				_ = savePullHead(c.st, msg.Head)
-				_ = conn.WriteJSON(map[string]any{"type": "poll"})
-				continue
-			}
-		}
-		if msg.Head > 0 {
-			_ = savePullHead(c.st, msg.Head)
-		}
-		select {
-		case <-c.stop:
-			return
-		case <-time.After(2 * time.Second):
-		}
-		if err := conn.WriteJSON(map[string]any{"type": "poll"}); err != nil {
-			return
-		}
-	}
+func savePushHead(st *store.Store, head int64) error {
+	return st.SetMeta(syncPushHeadKey, strconv.FormatInt(head, 10))
 }

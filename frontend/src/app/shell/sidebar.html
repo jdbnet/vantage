@@ -1,0 +1,231 @@
+<div hlmSidebarHeader>
+  <button type="button" class="hover:bg-sidebar-accent flex items-center gap-2.5 rounded-md p-2 text-left" (click)="goHome()">
+    <app-logo class="size-8" />
+    <span class="grid min-w-0 leading-tight">
+      <span class="truncate font-semibold">Vantage</span>
+      <span class="text-muted-foreground truncate text-xs">{{ app.version() }}</span>
+    </span>
+  </button>
+</div>
+
+<nav aria-label="Workspace" class="grid gap-0.5 px-2">
+  <ul hlmSidebarMenu>
+    <li hlmSidebarMenuItem>
+      <button hlmSidebarMenuButton type="button" closeMobileSidebarOnClick [isActive]="workspace.view() === 'home' && inventory.folderId() === null" (click)="goHome()">
+        <ng-icon name="lucideHouse" aria-hidden="true" /><span>Home</span>
+      </button>
+    </li>
+    @if (workspace.tabs().length) {
+      <li hlmSidebarMenuItem>
+        <button hlmSidebarMenuButton type="button" closeMobileSidebarOnClick [isActive]="workspace.view() === 'sessions'" (click)="workspace.view.set('sessions')">
+          <ng-icon name="lucideTerminal" aria-hidden="true" /><span>Sessions</span>
+        </button>
+        <span hlmSidebarMenuBadge>{{ workspace.tabs().length }}</span>
+      </li>
+    }
+    <li hlmSidebarMenuItem>
+      <button hlmSidebarMenuButton type="button" closeMobileSidebarOnClick aria-label="File manager" [isActive]="workspace.view() === 'files'" (click)="workspace.view.set('files')">
+        <ng-icon name="lucideFolderTree" aria-hidden="true" /><span>Files</span>
+      </button>
+    </li>
+    <li hlmSidebarMenuItem>
+      <button hlmSidebarMenuButton type="button" closeMobileSidebarOnClick (click)="workspace.openDialog({ type: 'identities' })">
+        <ng-icon name="lucideKeyRound" aria-hidden="true" /><span>Identities</span>
+      </button>
+    </li>
+    <li hlmSidebarMenuItem>
+      <button hlmSidebarMenuButton type="button" closeMobileSidebarOnClick (click)="workspace.openDialog({ type: 'snippets' })">
+        <ng-icon name="lucideSquareTerminal" aria-hidden="true" /><span>Snippets</span>
+      </button>
+    </li>
+  </ul>
+</nav>
+
+<div class="grid gap-2 px-2 pt-4 pb-1">
+  <div class="flex items-center justify-between pl-2">
+    <h2 class="text-muted-foreground text-xs font-medium">Connections</h2>
+    <div class="flex">
+      <button hlmBtn size="icon-xs" variant="ghost" aria-label="Add host" title="Add host" (click)="workspace.openDialog({ type: 'host' })"><ng-icon name="lucidePlus" /></button>
+      <button hlmBtn size="icon-xs" variant="ghost" aria-label="Quick connect" title="Quick connect" (click)="workspace.openDialog({ type: 'quick' })"><ng-icon name="lucideZap" /></button>
+      <button hlmBtn size="icon-xs" variant="ghost" aria-label="New folder" title="New folder" (click)="actions.newFolder(inventory.folderId())"><ng-icon name="lucideFolderPlus" /></button>
+    </div>
+  </div>
+  <div class="relative">
+    <ng-icon name="lucideSearch" class="text-muted-foreground pointer-events-none absolute top-2 left-2.5" aria-hidden="true" />
+    <input
+      hlmInput
+      type="search"
+      class="h-8 w-full pl-8"
+      aria-label="Search hosts"
+      placeholder="Search or tag:name"
+      [value]="inventory.query()"
+      (input)="inventory.query.set($any($event.target).value)"
+    />
+  </div>
+</div>
+
+<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+  @if (inventory.error()) {
+    <div class="text-destructive grid gap-2 p-2 text-sm" role="alert">
+      <p>{{ inventory.error() }}</p>
+      <button hlmBtn size="sm" variant="outline" (click)="inventory.refresh()">Retry</button>
+    </div>
+  }
+
+  @if (inventory.loading()) {
+    <div class="grid gap-2 p-2" aria-hidden="true">
+      <hlm-skeleton class="h-8" />
+      <hlm-skeleton class="h-8" />
+      <hlm-skeleton class="h-8" />
+    </div>
+  } @else if (inventory.searching()) {
+    <p class="text-muted-foreground px-2 pb-1 text-xs" role="status">
+      {{ inventory.matches().length }} {{ inventory.matches().length === 1 ? 'match' : 'matches' }}
+    </p>
+    <ul>
+      @for (host of inventory.matches(); track host.id) {
+        <ng-container *ngTemplateOutlet="hostRow; context: { $implicit: host, depth: 0, where: true }" />
+      }
+    </ul>
+  } @else {
+    @if (inventory.pinnedHosts().length) {
+      <h2 class="text-muted-foreground px-2 pt-1 pb-1 text-xs font-medium">Pinned</h2>
+      <ul>
+        @for (host of inventory.pinnedHosts(); track host.id) {
+          <ng-container *ngTemplateOutlet="hostRow; context: { $implicit: host, depth: 0 }" />
+        }
+      </ul>
+      <h2 class="text-muted-foreground px-2 pt-3 pb-1 text-xs font-medium">All</h2>
+    }
+
+    <ul (dragover)="actions.allowDrop($event)" (drop)="actions.drop($event, null)">
+      <ng-container *ngTemplateOutlet="branch; context: { $implicit: null, depth: 0 }" />
+    </ul>
+
+    @if (!inventory.hosts().length && !inventory.folders().length && !inventory.error()) {
+      <p class="text-muted-foreground p-3 text-sm">Nothing here yet. Add a host or a folder.</p>
+    }
+  }
+</div>
+
+<ng-template #branch let-parent let-depth="depth">
+  @for (folder of inventory.childFolders().get(parent) ?? []; track folder.id) {
+    @let open = inventory.expandedIds().includes(folder.id);
+    @let current = workspace.view() === 'home' && inventory.folderId() === folder.id;
+    <li (dragover)="actions.allowDrop($event)" (drop)="$event.stopPropagation(); actions.drop($event, folder.id)">
+      <div
+        class="group/row hover:bg-sidebar-accent flex h-8 items-center gap-0.5 rounded-md pr-1"
+        [class.bg-sidebar-accent]="current"
+        [style.padding-left.rem]="depth * 0.875"
+      >
+        <button
+          type="button"
+          class="text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded"
+          [attr.aria-label]="(open ? 'Collapse ' : 'Expand ') + folder.label"
+          [attr.aria-expanded]="open"
+          (click)="inventory.toggleExpanded(folder.id)"
+        >
+          <ng-icon name="lucideChevronRight" class="transition-transform" [class.rotate-90]="open" />
+        </button>
+        <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-sm" [attr.aria-current]="current ? 'page' : null" (click)="actions.openFolder(folder.id)">
+          <ng-icon name="lucideFolder" class="text-primary shrink-0" aria-hidden="true" />
+          <span class="truncate" [class.font-medium]="current">{{ folder.label }}</span>
+          <span class="text-muted-foreground ms-auto shrink-0 pr-1 text-xs tabular-nums">{{ inventory.subtreeHosts(folder.id).length }}</span>
+        </button>
+      </div>
+      @if (open) {
+        <ul>
+          <ng-container *ngTemplateOutlet="branch; context: { $implicit: folder.id, depth: depth + 1 }" />
+        </ul>
+      }
+    </li>
+  }
+  @for (host of inventory.folderHosts().get(parent) ?? []; track host.id) {
+    <ng-container *ngTemplateOutlet="hostRow; context: { $implicit: host, depth: depth }" />
+  }
+</ng-template>
+
+<div hlmSidebarFooter>
+  @if (app.desktop()) {
+    <app-vault-switcher [confirmLeave]="confirmLeave" (switched)="vaultSwitched($event)" />
+  }
+  <ul hlmSidebarMenu>
+    <li hlmSidebarMenuItem>
+      <button hlmSidebarMenuButton size="lg" type="button" aria-label="Settings and account" [hlmDropdownMenuTrigger]="accountMenu" side="top" align="start">
+        <span class="bg-sidebar-accent grid size-8 shrink-0 place-items-center rounded-lg" aria-hidden="true">
+          <ng-icon name="lucideSettings" />
+        </span>
+        <span class="grid min-w-0 flex-1 text-left leading-tight">
+          <span class="truncate font-medium">Settings</span>
+          <span class="text-muted-foreground truncate text-xs">{{ app.desktop() ? 'Desktop app' : 'vantaged server' }}</span>
+        </span>
+        <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" aria-hidden="true" />
+      </button>
+    </li>
+  </ul>
+</div>
+
+<ng-template #accountMenu>
+  <hlm-dropdown-menu class="w-56">
+    <button hlmDropdownMenuItem (triggered)="workspace.openDialog({ type: 'settings' })"><ng-icon name="lucideSettings" /> Settings</button>
+    @if (!app.desktop()) {
+      <button hlmDropdownMenuItem (triggered)="workspace.openDialog({ type: 'api-keys' })"><ng-icon name="lucideKey" /> API keys</button>
+    }
+    @if (app.auditEnabled()) {
+      <button hlmDropdownMenuItem (triggered)="workspace.openDialog({ type: 'audit' })"><ng-icon name="lucideScrollText" /> Connection audit</button>
+    }
+    <hlm-dropdown-menu-separator />
+    <button hlmDropdownMenuItem (triggered)="app.logout()"><ng-icon name="lucideLogOut" /> Sign out</button>
+  </hlm-dropdown-menu>
+</ng-template>
+
+<ng-template #hostRow let-host let-depth="depth" let-where="where">
+  <li
+    class="group/row hover:bg-sidebar-accent flex items-center rounded-md pr-1"
+    [style.padding-left.rem]="depth * 0.875"
+    [hlmContextMenuTrigger]="hostMenu"
+    [hlmContextMenuTriggerData]="{ $implicit: host }"
+  >
+    <button
+      type="button"
+      draggable="true"
+      class="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left text-sm"
+      [title]="address(host)"
+      (dragstart)="actions.drag($event, [host.id])"
+      (click)="workspace.openHost(host)"
+    >
+      <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          class="size-2 rounded-full"
+          [class]="{
+            'bg-success': inventory.reachability(host.id) === 'up',
+            'bg-danger': inventory.reachability(host.id) === 'down',
+            'bg-muted-foreground/40': inventory.reachability(host.id) === 'unknown',
+          }"
+        ></span>
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block truncate">{{ host.label }}</span>
+        @if (where) {
+          <span class="text-muted-foreground block truncate text-xs">{{ inventory.folderPath(host.folder_id) }}</span>
+        }
+      </span>
+      <span class="sr-only">{{ inventory.reachabilityLabel(host.id) }}</span>
+    </button>
+    <button
+      hlmBtn
+      size="icon-xs"
+      variant="ghost"
+      class="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+      [attr.aria-label]="'Actions for ' + host.label"
+      [hlmDropdownMenuTrigger]="hostMenu"
+      [hlmDropdownMenuTriggerData]="{ $implicit: host }"
+    >
+      <ng-icon name="lucideEllipsis" />
+    </button>
+  </li>
+</ng-template>
+
+<ng-template #hostMenu let-host>
+  <app-host-menu [host]="host" />
+</ng-template>

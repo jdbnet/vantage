@@ -9,15 +9,19 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
 const CookieName = "vantage_session"
 
 type Jar struct {
+	mu     sync.RWMutex
 	secret []byte
-	ttl    time.Duration
-	secure bool
+	// persist stores a new secret so that a rotation survives a restart.
+	persist func([]byte) error
+	ttl     time.Duration
+	secure  bool
 }
 
 type payload struct {
@@ -36,15 +40,45 @@ func NewJar(secret []byte, ttl time.Duration, secure bool) *Jar {
 	return &Jar{secret: secret, ttl: ttl, secure: secure}
 }
 
+// OnRotate sets where Rotate saves the new signing secret.
+func (j *Jar) OnRotate(persist func([]byte) error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.persist = persist
+}
+
+// Rotate replaces the signing secret, which ends every session issued so far.
+func (j *Jar) Rotate() error {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.persist != nil {
+		if err := j.persist(secret); err != nil {
+			return err
+		}
+	}
+	j.secret = secret
+	return nil
+}
+
+func (j *Jar) sign(raw []byte) []byte {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	mac := hmac.New(sha256.New, j.secret)
+	mac.Write(raw)
+	return mac.Sum(nil)
+}
+
 func (j *Jar) mint(user string) (string, error) {
 	p := payload{User: user, Exp: time.Now().Add(j.ttl).Unix()}
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return "", err
 	}
-	mac := hmac.New(sha256.New, j.secret)
-	mac.Write(raw)
-	tok := base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	tok := base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(j.sign(raw))
 	return tok, nil
 }
 
@@ -84,9 +118,7 @@ func (j *Jar) Parse(tok string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mac := hmac.New(sha256.New, j.secret)
-	mac.Write(raw)
-	if !hmac.Equal(mac.Sum(nil), sum) {
+	if !hmac.Equal(j.sign(raw), sum) {
 		return "", errors.New("bad session")
 	}
 	var p payload

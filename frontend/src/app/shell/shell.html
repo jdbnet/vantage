@@ -1,0 +1,212 @@
+<a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2">
+  Skip to content
+</a>
+
+<div hlmSidebarWrapper class="bg-sidebar h-dvh !min-h-0">
+  <hlm-sidebar variant="inset" [class.!hidden]="workspace.fullscreen()" srOnlySheetTitle="Navigation" srOnlySheetDescription="Hosts and tools.">
+    <app-sidebar class="min-h-0 flex-1" />
+  </hlm-sidebar>
+
+  <main
+    hlmSidebarInset
+    id="main"
+    tabindex="-1"
+    class="h-dvh min-w-0 overflow-hidden"
+    [class]="workspace.fullscreen() ? '' : 'md:h-[calc(100dvh-1rem)]'"
+  >
+    <header class="flex h-12 shrink-0 items-center gap-1 border-b px-2 lg:px-4" [class.hidden]="workspace.fullscreen()">
+      <button hlmSidebarTrigger type="button" aria-label="Toggle navigation"></button>
+      <span class="bg-border mx-2 h-4 w-px" aria-hidden="true"></span>
+      <h1 class="min-w-0 truncate text-base font-medium">{{ title() }}</h1>
+
+      @if (sync(); as s) {
+        <button type="button" class="ml-2 rounded-full focus-visible:outline-2" [title]="s.detail" [attr.aria-label]="s.label + ': ' + s.detail" (click)="workspace.openDialog({ type: 'settings' })">
+          <span hlmBadge [variant]="s.tone === 'error' ? 'destructive' : 'outline'">
+            <ng-icon name="lucideRefreshCw" [class.animate-spin]="s.tone === 'busy'" />
+            <span class="hidden sm:inline">{{ s.label }}</span>
+          </span>
+        </button>
+      }
+
+      <div class="flex-1"></div>
+
+      <button
+        type="button"
+        class="border-input bg-background text-muted-foreground hover:bg-muted hidden h-8 w-56 items-center gap-2 rounded-md border px-2.5 text-sm shadow-xs md:flex xl:w-72"
+        aria-label="Search and commands"
+        (click)="workspace.paletteOpen.set(true)"
+      >
+        <ng-icon name="lucideSearch" aria-hidden="true" />
+        <span class="flex-1 truncate text-left">Search or jump to…</span>
+        <kbd hlmKbd class="hidden lg:inline-flex" aria-hidden="true">{{ mac ? '⌘K' : 'Ctrl+Shift+K' }}</kbd>
+      </button>
+      <button hlmBtn size="icon-sm" variant="ghost" class="md:hidden" aria-label="Search and commands" (click)="workspace.paletteOpen.set(true)">
+        <ng-icon name="lucideSearch" />
+      </button>
+
+      @if (workspace.panes().length > 1) {
+        <button
+          hlmBtn
+          size="sm"
+          [variant]="workspace.broadcast() ? 'default' : 'ghost'"
+          [attr.aria-pressed]="workspace.broadcast()"
+          title="Type into both visible terminals at once"
+          (click)="workspace.broadcast.set(!workspace.broadcast())"
+        >
+          <ng-icon name="lucideRadio" /> <span class="hidden sm:inline">Broadcast</span>
+        </button>
+      }
+
+      <button hlmBtn size="sm" variant="ghost" aria-label="Snippets" [hlmDropdownMenuTrigger]="snippetMenu">
+        <ng-icon name="lucideSquareTerminal" /> <span class="hidden md:inline">Snippets</span>
+        <ng-icon name="lucideChevronDown" class="hidden md:inline" />
+      </button>
+
+      @if (workspace.view() === 'sessions' && workspace.filesPanelLabel(); as label) {
+        <button
+          hlmBtn
+          size="sm"
+          [attr.aria-label]="label"
+          [variant]="workspace.filesPanelOpen() ? 'secondary' : 'ghost'"
+          [attr.aria-pressed]="workspace.filesPanelOpen()"
+          (click)="workspace.filesPanelOpen.set(!workspace.filesPanelOpen())"
+        >
+          <ng-icon name="lucidePanelRight" /> <span class="hidden md:inline">{{ label }}</span>
+        </button>
+      }
+
+      <button hlmBtn size="icon-sm" variant="ghost" [attr.aria-label]="theme.dark() ? 'Use light theme' : 'Use dark theme'" (click)="theme.toggle()">
+        <ng-icon [name]="theme.dark() ? 'lucideSun' : 'lucideMoon'" />
+      </button>
+    </header>
+
+    @if (workspace.tabs().length) {
+      <div class="flex shrink-0 items-center gap-1 border-b px-2 lg:px-4" [class.hidden]="workspace.fullscreen()">
+        <ul class="flex min-w-0 flex-1 gap-0.5 overflow-x-auto py-1" aria-label="Open sessions">
+          @for (tab of workspace.tabs(); track tab.id; let i = $index) {
+            <li
+              class="group flex shrink-0 items-center rounded-md border"
+              [class]="workspace.view() === 'sessions' && workspace.panes().includes(tab.id) ? 'bg-muted border-border' : 'text-muted-foreground border-transparent hover:bg-muted/50'"
+              (dragover)="overTab($event)"
+              (drop)="dropOnTab($event, i)"
+              [hlmContextMenuTrigger]="tabMenu"
+              [hlmContextMenuTriggerData]="{ $implicit: tab }"
+            >
+              <button
+                type="button"
+                draggable="true"
+                class="flex h-7 max-w-48 items-center gap-1.5 pr-1 pl-2 text-xs"
+                [attr.aria-current]="workspace.activeTab()?.id === tab.id ? 'page' : null"
+                (click)="tabClick(tab.id)"
+                (auxclick)="$event.button === 1 && workspace.close(tab.id)"
+                (keydown)="tabKey($event, i)"
+                (dragstart)="dragTab($event, tab.id)"
+                (dragend)="draggedTab.set(null)"
+              >
+                <ng-icon
+                  [name]="workspace.popouts()[tab.id] ? 'lucideSquareArrowOutUpRight' : tab.protocol === 'ssh' ? 'lucideTerminal' : 'lucideMonitor'"
+                />
+                <span class="truncate">{{ tab.label }}</span>
+              </button>
+              <button
+                type="button"
+                class="hover:bg-muted mr-0.5 flex size-6 items-center justify-center rounded"
+                [attr.aria-label]="'Close ' + tab.label"
+                (click)="workspace.close(tab.id)"
+              >
+                <ng-icon name="lucideX" />
+              </button>
+            </li>
+          }
+        </ul>
+        @if (workspace.panes().length > 1) {
+          <button hlmBtn size="icon-xs" variant="secondary" aria-label="Close split view" aria-pressed="true" (click)="workspace.unsplit()">
+            <ng-icon name="lucideColumns2" />
+          </button>
+        } @else if (workspace.tabs().length > 1) {
+          <button hlmBtn size="icon-xs" variant="ghost" class="hidden md:inline-flex" aria-label="Split view" aria-pressed="false" (click)="splitWithNext()">
+            <ng-icon name="lucideColumns2" />
+          </button>
+        }
+        <button hlmBtn size="icon-xs" variant="ghost" aria-label="Full screen" (click)="fullscreen()">
+          <ng-icon name="lucideMaximize" />
+        </button>
+      </div>
+    }
+
+    @if (homeShown()) {
+      @if (folder(); as open) {
+        <app-folder class="min-h-0 flex-1" [folder]="open" />
+      } @else {
+        <app-home class="min-h-0 flex-1" />
+      }
+    }
+
+    @defer (when filesOpened()) {
+      <app-file-manager class="min-h-0 flex-1" [class.!hidden]="workspace.view() !== 'files'" [open]="workspace.view() === 'files'" />
+    }
+
+    <div class="relative flex min-h-0 flex-1" [class.hidden]="!sessionsShown()">
+      @defer (when workspace.tabs().length > 0) {
+        @for (tab of mounted(); track tab.id) {
+          <div
+            class="min-h-0 min-w-0 flex-1 basis-0"
+            [class]="workspace.panes().includes(tab.id) ? 'flex' : 'hidden'"
+            [class.border-l]="workspace.panes().indexOf(tab.id) > 0"
+            [style.order]="workspace.panes().indexOf(tab.id)"
+            (focusin)="workspace.focusedPane.set(tab.id)"
+            (pointerdown)="workspace.focusedPane.set(tab.id)"
+          >
+            <app-session-view [tab]="tab" [visible]="workspace.view() === 'sessions' && workspace.panes().includes(tab.id)" />
+          </div>
+        }
+      }
+
+      @if (draggedTab() && workspace.panes().length === 1 && !workspace.panes().includes(draggedTab()!)) {
+        <div
+          class="bg-primary/10 border-primary absolute inset-y-2 right-2 z-20 flex w-1/3 items-center justify-center rounded-lg border-2 border-dashed text-sm"
+          (dragover)="overTab($event)"
+          (drop)="dropSplit($event)"
+        >
+          Drop to split side by side
+        </div>
+      }
+    </div>
+  </main>
+</div>
+
+<app-command-palette />
+@defer (when workspace.dialogs().length > 0) {
+  <app-dialog-outlet />
+}
+
+<ng-template #snippetMenu>
+  <hlm-dropdown-menu class="max-h-80 w-64 overflow-y-auto">
+    @for (snippet of inventory.snippets(); track snippet.id) {
+      <button hlmDropdownMenuItem [title]="snippet.command" (triggered)="workspace.runSnippet(snippet.command)">
+        <span class="truncate">{{ snippet.label }}</span>
+      </button>
+    } @empty {
+      <p class="text-muted-foreground px-2 py-1.5 text-sm">No snippets yet.</p>
+    }
+    <hlm-dropdown-menu-separator />
+    <button hlmDropdownMenuItem (triggered)="workspace.openDialog({ type: 'snippet' })"><ng-icon name="lucidePlus" /> New snippet</button>
+    <button hlmDropdownMenuItem (triggered)="workspace.openDialog({ type: 'snippets' })"><ng-icon name="lucidePencil" /> Manage snippets</button>
+  </hlm-dropdown-menu>
+</ng-template>
+
+<ng-template #tabMenu let-tab>
+  <hlm-dropdown-menu class="w-44">
+    <button hlmDropdownMenuItem (triggered)="workspace.handle(tab.id)?.reconnect()">Reconnect</button>
+    <button hlmDropdownMenuItem [disabled]="workspace.panes().includes(tab.id)" (triggered)="workspace.split(tab.id)">Open beside</button>
+    @if (app.desktop() && workspace.popoutSupported()) {
+      @if (workspace.popouts()[tab.id]) {
+        <button hlmDropdownMenuItem (triggered)="workspace.dock(tab.id)">Pop in</button>
+      } @else {
+        <button hlmDropdownMenuItem (triggered)="workspace.popOut(tab.id)">Pop out</button>
+      }
+    }
+    <hlm-dropdown-menu-separator />
+    <button hlmDropdownMenuItem (triggered)="workspace.close(tab.id)">Close</button>
+  </hlm-dropdown-menu>
+</ng-template>

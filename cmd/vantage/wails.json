@@ -5,8 +5,8 @@
   "frontend:dir": "../../frontend",
   "frontend:install": "npm install",
   "frontend:build": "npm run build",
-  "frontend:dev:watcher": "npm run dev",
-  "frontend:dev:serverUrl": "http://localhost:5173",
+  "frontend:dev:watcher": "npm start",
+  "frontend:dev:serverUrl": "http://localhost:4200",
   "author": {
     "name": "Jamie",
     "email": "jamie@jdbnet.co.uk"

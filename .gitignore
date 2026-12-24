@@ -16,6 +16,8 @@
 # Frontend
 frontend/node_modules
 frontend/dist
+frontend/.angular
+frontend/.nx
 
 # Embedded UI: keep a placeholder so go:embed succeeds before Vite runs
 internal/httpapi/dist/*

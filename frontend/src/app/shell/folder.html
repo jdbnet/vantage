@@ -1,0 +1,199 @@
+<div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 lg:p-6">
+  <header class="grid gap-3">
+    <nav aria-label="Folder path" class="text-muted-foreground flex flex-wrap items-center gap-1 text-sm">
+      <button type="button" class="hover:text-foreground min-h-6 rounded" (click)="actions.openFolder(null)" (dragover)="actions.allowDrop($event)" (drop)="actions.drop($event, null)">Home</button>
+      @for (crumb of path(); track crumb.id) {
+        <ng-icon name="lucideChevronRight" aria-hidden="true" />
+        <button type="button" class="hover:text-foreground min-h-6 rounded" (click)="actions.openFolder(crumb.id)" (dragover)="actions.allowDrop($event)" (drop)="actions.drop($event, crumb.id)">{{ crumb.label }}</button>
+      }
+      <ng-icon name="lucideChevronRight" aria-hidden="true" />
+      <span class="text-foreground" aria-current="page">{{ folder().label }}</span>
+    </nav>
+
+    <div class="flex flex-wrap items-center gap-4">
+      <span class="bg-primary/15 text-primary flex size-12 shrink-0 items-center justify-center rounded-xl text-2xl" aria-hidden="true">
+        <ng-icon name="lucideFolder" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <h2 class="truncate text-2xl font-semibold">{{ folder().label }}</h2>
+        <p class="text-muted-foreground text-sm">
+          {{ everything().length }} {{ everything().length === 1 ? 'host' : 'hosts' }}
+          @if (everything().length) {
+            · {{ up() }} online
+          }
+          @if (subfolders().length) {
+            · {{ subfolders().length }} {{ subfolders().length === 1 ? 'subfolder' : 'subfolders' }}
+          }
+        </p>
+      </div>
+      <div class="order-last flex w-full flex-wrap gap-2 @2xl/main:order-none @2xl/main:w-auto">
+        @if (hosts().length > 1) {
+          <button hlmBtn size="sm" variant="outline" (click)="open(hosts())"><ng-icon name="lucidePlug" /> Open all</button>
+        }
+        <button hlmBtn size="sm" variant="outline" (click)="actions.newFolder(folder().id)"><ng-icon name="lucideFolderPlus" /> New folder</button>
+        <button hlmBtn size="sm" (click)="workspace.openDialog({ type: 'host' })"><ng-icon name="lucidePlus" /> Add host</button>
+      </div>
+      <button hlmBtn size="icon-sm" variant="ghost" aria-label="Folder actions" [hlmDropdownMenuTrigger]="folderMenu" align="end">
+        <ng-icon name="lucideEllipsis" />
+      </button>
+    </div>
+  </header>
+
+  @if (subfolders().length) {
+    <section aria-label="Subfolders">
+      <ul class="grid gap-3 @xl/main:grid-cols-2 @4xl/main:grid-cols-4">
+        @for (sub of subfolders(); track sub.folder.id) {
+          <li>
+            <button
+              type="button"
+              class="bg-card hover:bg-muted flex w-full items-center gap-3 rounded-xl p-4 text-left transition-colors"
+              (click)="actions.openFolder(sub.folder.id)"
+              (dragover)="actions.allowDrop($event)"
+              (drop)="actions.drop($event, sub.folder.id)"
+            >
+              <ng-icon name="lucideFolder" class="text-primary text-xl" aria-hidden="true" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ sub.folder.label }}</span>
+                <span class="text-muted-foreground block text-xs">{{ sub.total }} {{ sub.total === 1 ? 'host' : 'hosts' }}@if (sub.total) { · {{ sub.up }} online }</span>
+              </span>
+              <ng-icon name="lucideChevronRight" class="text-muted-foreground" aria-hidden="true" />
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (inventory.folderHosts().get(folder().id)?.length) {
+    <section class="grid gap-3" aria-label="Hosts">
+      <div class="flex min-h-8 flex-wrap items-center gap-2">
+        @if (selected().length) {
+          <p class="text-sm font-medium" role="status">{{ selected().length }} selected</p>
+          <button hlmBtn size="sm" variant="secondary" (click)="open(selected())"><ng-icon name="lucidePlug" /> Open</button>
+          <button hlmBtn size="sm" variant="secondary" [hlmDropdownMenuTrigger]="moveMenu"><ng-icon name="lucideFolderInput" /> Move to</button>
+          <button hlmBtn size="sm" variant="destructive" (click)="actions.deleteHosts(selected())"><ng-icon name="lucideTrash2" /> Delete</button>
+          @if (selected().length < hosts().length) {
+            <button hlmBtn size="sm" variant="ghost" (click)="selectAll()">Select all</button>
+          }
+          <button hlmBtn size="icon-sm" variant="ghost" aria-label="Clear selection" (click)="clearSelection()"><ng-icon name="lucideX" /></button>
+        } @else {
+          <div class="relative min-w-0 flex-1 @2xl/main:max-w-72">
+            <ng-icon name="lucideSearch" class="text-muted-foreground pointer-events-none absolute top-2 left-2.5" aria-hidden="true" />
+            <input hlmInput type="search" class="h-8 w-full pl-8" aria-label="Filter hosts" placeholder="Filter this folder" [value]="filter()" (input)="filter.set($any($event.target).value)" />
+          </div>
+        }
+        <div class="ms-auto">
+          <label class="sr-only" for="folder-sort">Sort hosts</label>
+          <hlm-native-select selectId="folder-sort" size="sm" [value]="inventory.sort()" (valueChange)="inventory.setSort($any($event))">
+            <option value="name">By name</option>
+            <option value="last_connected">Last used</option>
+          </hlm-native-select>
+        </div>
+      </div>
+
+      <ul class="grid gap-3 @xl/main:grid-cols-2 @5xl/main:grid-cols-3">
+        @for (host of hosts(); track host.id) {
+          @let state = inventory.reachability(host.id);
+          @let latency = inventory.latency(host.id);
+          <li
+            class="group/card bg-card relative flex flex-col gap-3 rounded-xl p-4 ring-1 ring-transparent transition-shadow hover:ring-border"
+            [class.!ring-primary]="isChecked(host.id)"
+            draggable="true"
+            (dragstart)="drag($event, host)"
+            [hlmContextMenuTrigger]="hostMenu"
+            [hlmContextMenuTriggerData]="{ $implicit: host }"
+          >
+            <div class="flex items-start gap-3">
+              <span class="bg-muted relative flex size-10 shrink-0 items-center justify-center rounded-lg text-lg" aria-hidden="true">
+                <ng-icon [name]="host.protocol === 'ssh' ? 'lucideTerminal' : 'lucideMonitor'" />
+                <span class="border-card absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2" [class]="{ up: 'bg-success', down: 'bg-danger', unknown: 'bg-muted-foreground' }[state]"></span>
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-1.5">
+                  <span class="truncate font-medium">{{ host.label }}</span>
+                  @if (inventory.pinnedIds().includes(host.id)) {
+                    <ng-icon name="lucidePin" class="text-muted-foreground shrink-0 text-xs" aria-label="Pinned" role="img" />
+                  }
+                </p>
+                <p class="text-muted-foreground truncate font-mono text-xs">{{ host.hostname }}:{{ host.port }}</p>
+              </div>
+              <hlm-checkbox
+                class="mt-1 opacity-0 group-hover/card:opacity-100 focus-within:opacity-100 data-[state=checked]:opacity-100 pointer-coarse:opacity-100"
+                [class.!opacity-100]="selected().length > 0"
+                [aria-label]="'Select ' + host.label"
+                [checked]="isChecked(host.id)"
+                (checkedChange)="check(host.id, $event === true)"
+              />
+            </div>
+
+            <dl class="text-muted-foreground grid gap-1 text-xs">
+              <div class="flex items-center gap-2">
+                <dt><ng-icon name="lucideKeyRound" aria-label="Signs in as" role="img" /></dt>
+                <dd class="truncate">{{ host.ssh_username || host.identity_label || 'No identity' }}</dd>
+              </div>
+              @if (host.jump_host_id) {
+                <div class="flex items-center gap-2">
+                  <dt><ng-icon name="lucideRoute" aria-label="Jump host" role="img" /></dt>
+                  <dd class="truncate">via {{ host.jump_host_label || 'jump host' }}</dd>
+                </div>
+              }
+            </dl>
+
+            <ul class="flex min-h-6 flex-wrap items-center gap-1" aria-label="Tags">
+              <li class="bg-muted rounded-md px-1.5 py-0.5 text-xs font-medium">{{ host.protocol.toUpperCase() }}</li>
+              @for (tag of host.tags; track tag) {
+                <li><button type="button" class="text-muted-foreground hover:text-foreground min-h-6 rounded-md border px-1.5 text-xs" [attr.aria-label]="'Filter by tag ' + tag" (click)="filter.set('tag:' + tag)">{{ tag }}</button></li>
+              }
+            </ul>
+
+            <div class="mt-auto flex items-center gap-2 border-t pt-3">
+              <p class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                {{ inventory.reachabilityLabel(host.id) }}
+                @if (latency !== null) {
+                  <span class="tabular-nums">· {{ latency }} ms</span>
+                }
+              </p>
+              <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Actions for ' + host.label" [hlmDropdownMenuTrigger]="hostMenu" [hlmDropdownMenuTriggerData]="{ $implicit: host }" align="end">
+                <ng-icon name="lucideEllipsis" />
+              </button>
+              <button hlmBtn size="xs" [attr.aria-label]="'Connect to ' + host.label" (click)="workspace.openHost(host)">Connect</button>
+            </div>
+          </li>
+        }
+      </ul>
+      @if (!hosts().length) {
+        <p class="text-muted-foreground text-sm">No hosts match.</p>
+      }
+    </section>
+  } @else if (!subfolders().length) {
+    <div hlmEmpty class="border">
+      <div hlmEmptyHeader>
+        <div hlmEmptyMedia variant="icon"><ng-icon name="lucideServer" /></div>
+        <div hlmEmptyTitle>This folder is empty</div>
+        <div hlmEmptyDescription>Add a host here, or drag one onto it from the sidebar.</div>
+      </div>
+      <div hlmEmptyContent>
+        <button hlmBtn size="sm" (click)="workspace.openDialog({ type: 'host' })"><ng-icon name="lucidePlus" /> Add host</button>
+      </div>
+    </div>
+  }
+</div>
+
+<ng-template #hostMenu let-host>
+  <app-host-menu [host]="host" />
+</ng-template>
+
+<ng-template #moveMenu>
+  <hlm-dropdown-menu class="max-h-72 w-56 overflow-y-auto">
+    @for (target of moveTargets(); track target.id) {
+      <button hlmDropdownMenuItem (triggered)="move(target.id)"><span class="truncate">{{ target.path }}</span></button>
+    }
+  </hlm-dropdown-menu>
+</ng-template>
+
+<ng-template #folderMenu>
+  <hlm-dropdown-menu class="w-40">
+    <button hlmDropdownMenuItem (triggered)="actions.renameFolder(folder())"><ng-icon name="lucidePencil" /> Rename</button>
+    <button hlmDropdownMenuItem variant="destructive" (triggered)="actions.deleteFolder(folder())"><ng-icon name="lucideTrash2" /> Delete</button>
+  </hlm-dropdown-menu>
+</ng-template>

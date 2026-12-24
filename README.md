@@ -69,12 +69,17 @@ VNC and RDP require [guacd](https://guacamole.apache.org/doc/gug/guacamole-docke
 On the desktop, run guacd on the same machine. The bind mount must be the desktop shared folder, because that path is the RDP drive:
 
 ```bash
-docker run -d --name guacd -p 4822:4822 \
+docker run -d --name guacd -p 127.0.0.1:4822:4822 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$HOME/.local/share/vantage/shared:$HOME/.local/share/vantage/shared" \
   guacamole/guacd:1.6.0
 ```
 
+guacd must run as the same user as Vantage. Otherwise files saved to the drive from inside the guest cannot be read by Vantage.
+
 Leave **Drive path inside guacd** blank when that path matches. If Settings points at vantaged's guacd instead, the guest uses vantaged's `/data/shared`.
+
+**Settings > Remote desktop** has two checks. **Test connection** asks the address whether it is a guacd. **Test shared files** has guacd list the shared folder and save a file into it, so a missing mount or a mismatched user shows up before an RDP session does.
 
 ## vantaged
 
@@ -90,30 +95,44 @@ services:
       - ./data:/data
   guacd:
     image: guacamole/guacd:1.6.0
+    user: "65532:65532"
+    environment:
+      - HOME=/tmp
     volumes:
       - ./data/shared:/data/shared
 ```
 
 Open `http://127.0.0.1:7687`. Set **guacd address** to `guacd:4822` and leave **Drive path inside guacd** blank.
 
-vantaged is UID 65532 and guacd is UID 1000. `data` must be owned by 65532. Only `data/shared` is shared between the containers, so only that directory should be writable by both. A bind mount owned by your user fails with `unable to open database file (14)`.
+vantaged runs as UID 65532, and the compose file runs guacd as the same user so both can read and write the RDP drive. `data` must be owned by 65532 before the first start. A bind mount owned by your user fails with `unable to open database file (14)`.
 
 ```bash
 mkdir -p data/shared
-sudo chown 65532:65532 data
-chmod a+x data
-chmod -R a+rwX data/shared
+sudo chown -R 65532:65532 data
 ```
 
 ## Sync
 
-On vantaged, create an API key with the `sync` scope. In the desktop Settings, set the vantaged URL and that key. Folders, hosts, tags, identities, remotes, snippets, and known hosts replicate both ways. Last write wins.
+On vantaged, create an API key with the `sync` scope. In the desktop Settings, set the vantaged URL and that key. Folders, hosts, tags, identities, remotes, snippets, and known hosts replicate both ways. For these, the last write wins.
+
+Shared files also sync both ways. If the same file changed on both sides, both are kept: one of them is renamed to `name (conflict <date> <time>).ext`.
 
 Shared files land in the desktop data folder:
 
 - Linux: `~/.local/share/vantage/shared`
 - Windows: `%LOCALAPPDATA%\vantage\shared`
 - macOS: `~/Library/Application Support/vantage/shared`
+
+## Development
+
+The web UI is Angular (zoneless) with Spartan NG and Tailwind CSS, in `frontend/`. It needs Node.js 26.
+
+```bash
+go run ./cmd/vantaged --listen 127.0.0.1:7687   # API
+cd frontend && npm ci && npm start              # UI on http://localhost:4200
+```
+
+`npm run build` writes to `internal/httpapi/dist`, which the Go binaries embed. Build the frontend before building `vantaged` or the desktop app.
 
 ## Licence
 

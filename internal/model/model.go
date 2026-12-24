@@ -138,6 +138,8 @@ type Settings struct {
 	AuditLogEnabled    bool   `json:"audit_log_enabled"`
 	ReplicaID          string `json:"replica_id"`
 	Mode               string `json:"mode"`
+	// RunAs is the uid:gid of the running process, for setting up guacd to match.
+	RunAs string `json:"run_as,omitempty"`
 }
 
 type BrowseResult struct {

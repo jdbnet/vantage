@@ -57,6 +57,9 @@ func Open(dataDir, mode, listen string, cookieSecure bool) (*Core, error) {
 		Listen:  listen,
 		Version: Version,
 	}
+	c.Jar.OnRotate(func(secret []byte) error {
+		return os.WriteFile(filepath.Join(dataDir, "session.key"), secret, 0o600)
+	})
 	if dek, err := cryptox.ReadDEKFile(filepath.Join(dataDir, "dek")); err == nil {
 		c.box = cryptox.Open(dek)
 	}

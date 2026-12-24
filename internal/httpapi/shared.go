@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -167,6 +168,20 @@ func (s *Server) sharedResolve(hostID, rel string) (string, error) {
 	return jailJoin(root, rel)
 }
 
+// sharedResolveEntry resolves the folder holding rel but not rel itself, so
+// that removing or renaming a link acts on the link and not on its target.
+func (s *Server) sharedResolveEntry(hostID, rel string) (string, error) {
+	clean := path.Clean("/" + strings.TrimPrefix(rel, "/"))
+	if clean == "/" {
+		return "", os.ErrInvalid
+	}
+	dir, err := s.sharedResolve(hostID, path.Dir(clean))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, path.Base(clean)), nil
+}
+
 func jailJoin(root, rel string) (string, error) {
 	rootAbs, err := filepath.Abs(root)
 	if err != nil {
@@ -327,6 +342,9 @@ func (s *Server) handleSharedList(w http.ResponseWriter, r *http.Request) {
 	rel := sharedRel(abs, root)
 	entries := make([]map[string]any, 0, len(fis))
 	for _, fi := range fis {
+		if strings.HasSuffix(fi.Name(), ".vantage-tmp") {
+			continue
+		}
 		info, err := fi.Info()
 		if err != nil {
 			continue
@@ -368,24 +386,20 @@ func (s *Server) handleSharedMkdir(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSharedRemove(w http.ResponseWriter, r *http.Request) {
 	hostID := r.PathValue("host_id")
 	var body struct {
-		Path string `json:"path"`
+		Path      string `json:"path"`
+		Recursive bool   `json:"recursive"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	abs, err := s.sharedResolve(hostID, body.Path)
+	abs, err := s.sharedResolveEntry(hostID, body.Path)
 	if err != nil {
 		writeSharedErr(w, err)
 		return
 	}
-	root, err := s.sharedHostRoot(hostID)
-	if err != nil {
-		writeSharedErr(w, err)
-		return
+	remove := os.Remove
+	if body.Recursive {
+		remove = os.RemoveAll
 	}
-	if abs == root {
-		writeErr(w, 400, "cannot delete shared root")
-		return
-	}
-	if err := os.Remove(abs); err != nil {
+	if err := remove(abs); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -399,12 +413,12 @@ func (s *Server) handleSharedRename(w http.ResponseWriter, r *http.Request) {
 		NewPath string `json:"new_path"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	oldAbs, err := s.sharedResolve(hostID, body.OldPath)
+	oldAbs, err := s.sharedResolveEntry(hostID, body.OldPath)
 	if err != nil {
 		writeSharedErr(w, err)
 		return
 	}
-	newAbs, err := s.sharedResolve(hostID, body.NewPath)
+	newAbs, err := s.sharedResolveEntry(hostID, body.NewPath)
 	if err != nil {
 		writeSharedErr(w, err)
 		return
@@ -433,7 +447,10 @@ func (s *Server) handleSharedUpload(w http.ResponseWriter, r *http.Request) {
 		writeSharedErr(w, err)
 		return
 	}
-	dst, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o666)
+	// Written aside and renamed, so that neither an RDP session nor file sync
+	// ever sees half a file.
+	tmp := dest + ".vantage-tmp"
+	dst, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o666)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -442,7 +459,11 @@ func (s *Server) handleSharedUpload(w http.ResponseWriter, r *http.Request) {
 	if closeErr := dst.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil {
+		err = replaceFile(tmp, dest)
+	}
 	if err != nil {
+		_ = os.Remove(tmp)
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -458,6 +479,10 @@ func (s *Server) handleSharedDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := os.Open(abs)
+	if errors.Is(err, fs.ErrPermission) {
+		writeErr(w, 403, unreadableSharedFile)
+		return
+	}
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return

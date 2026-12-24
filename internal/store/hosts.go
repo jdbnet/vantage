@@ -218,6 +218,9 @@ func (s *Store) UpdateHost(id string, w HostWrite) error {
 	if w.Protocol == "" {
 		w.Protocol = cur.Host.Protocol
 	}
+	if err := s.checkJumpCycle(id, w.JumpHostID); err != nil {
+		return err
+	}
 	ts := now()
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -248,7 +251,35 @@ func (s *Store) UpdateHost(id string, w HostWrite) error {
 	return tx.Commit()
 }
 
+// checkJumpCycle rejects a jump host chain that leads back to the host itself,
+// which would make every host on the loop impossible to connect to.
+func (s *Store) checkJumpCycle(id string, jump *string) error {
+	seen := map[string]bool{}
+	for next := jump; next != nil && *next != "" && !seen[*next]; {
+		if *next == id {
+			return errors.New("a host cannot use itself as a jump host, directly or through another host")
+		}
+		seen[*next] = true
+		rec, err := s.GetHostRecord(*next)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		next = rec.Host.JumpHostID
+	}
+	return nil
+}
+
 func (s *Store) DeleteHost(id string) error {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM hosts WHERE jump_host_id = ? AND id != ? AND deleted_at IS NULL`, id, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: used as the jump host for %d host(s)", ErrConflict, n)
+	}
 	ts := now()
 	tx, err := s.db.Begin()
 	if err != nil {

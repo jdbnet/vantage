@@ -450,7 +450,7 @@ func (s *Server) handleGuacWS(w http.ResponseWriter, r *http.Request) {
 	}
 	if st.AuditLogEnabled {
 		if aid, err := s.d.Store.InsertAudit(auditHost); err == nil {
-			defer func() { _ = s.d.Store.FinishAudit(aid, time.Now()) }()
+			defer func() { _ = s.d.Store.FinishAudit(aid, t0) }()
 		}
 	}
 	pipeGuac(conn, tunnel)
@@ -498,6 +498,11 @@ func pipeGuac(ws *websocket.Conn, tunnel guac.Tunnel) {
 }
 
 func (s *Server) handleSyncSnapshot(w http.ResponseWriter, r *http.Request) {
+	// Secrets are re-encrypted in transit, which needs this replica's key.
+	if s.d.Box() == nil {
+		writeErr(w, http.StatusServiceUnavailable, "vault locked")
+		return
+	}
 	start := time.Now()
 	snap, err := s.d.Store.Snapshot()
 	if err != nil {
@@ -513,6 +518,11 @@ func (s *Server) handleSyncSnapshot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
+	// Secrets are re-encrypted in transit, which needs this replica's key.
+	if s.d.Box() == nil {
+		writeErr(w, http.StatusServiceUnavailable, "vault locked")
+		return
+	}
 	since, _ := strconvAtoi(r.URL.Query().Get("since"))
 	start := time.Now()
 	ops, head, err := s.d.Store.ChangesSinceLimit(int64(since), store.DefaultChangePage)
@@ -532,6 +542,11 @@ func (s *Server) handleSyncChanges(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
+	// Secrets are re-encrypted in transit, which needs this replica's key.
+	if s.d.Box() == nil {
+		writeErr(w, http.StatusServiceUnavailable, "vault locked")
+		return
+	}
 	var body struct {
 		Ops []model.ChangeOp `json:"ops"`
 	}

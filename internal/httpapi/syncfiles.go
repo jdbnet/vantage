@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -12,6 +14,9 @@ import (
 )
 
 const maxSyncFileBytes = 512 << 20
+
+// Files written by an RDP session belong to guacd's user and are private to it.
+const unreadableSharedFile = "permission denied: the file belongs to another user. Run guacd as the same user as vantaged"
 
 func (s *Server) handleSyncDrive(w http.ResponseWriter, r *http.Request) {
 	st, _ := s.d.Store.LoadSettings()
@@ -53,6 +58,10 @@ func (s *Server) handleSyncFileGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := os.Open(abs)
+	if errors.Is(err, fs.ErrPermission) {
+		writeErr(w, 403, unreadableSharedFile)
+		return
+	}
 	if err != nil {
 		writeErr(w, 404, err.Error())
 		return

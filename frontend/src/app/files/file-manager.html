@@ -1,0 +1,182 @@
+<nav aria-label="File systems" class="bg-muted/30 flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:w-52 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
+  @for (sys of systems(); track sys.id) {
+    <div
+      class="group flex shrink-0 items-center rounded-md"
+      [class]="active().id === sys.id ? 'bg-secondary' : 'hover:bg-muted'"
+      (dragover)="allowDrop($event)"
+      (drop)="dropOnSystem($event, sys)"
+    >
+      <button type="button" class="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2 text-sm" [attr.aria-current]="active().id === sys.id ? 'page' : null" (click)="openSystem(sys.id)">
+        <ng-icon [name]="sys.kind === 'local' ? 'lucideHardDrive' : sys.kind === 'sftp' ? 'lucideTerminal' : 'lucideServer'" class="shrink-0" />
+        <span class="truncate">{{ sys.label }}</span>
+      </button>
+      @if (sys.kind === 'remote') {
+        <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Edit remote ' + sys.label" (click)="editingRemote.set({ remote: remoteFor(sys) })">
+          <ng-icon name="lucidePencil" />
+        </button>
+        <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Delete remote ' + sys.label" (click)="removeRemote(sys)">
+          <ng-icon name="lucideTrash2" />
+        </button>
+      }
+    </div>
+  }
+  <button hlmBtn size="sm" variant="ghost" class="shrink-0 justify-start" (click)="editingRemote.set({ remote: null })">
+    <ng-icon name="lucidePlus" /> Add remote
+  </button>
+</nav>
+
+<div class="relative flex min-h-0 min-w-0 flex-1">
+  <section class="@container flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Files">
+    <div class="flex flex-wrap items-center gap-1 border-b px-2 py-1">
+      <nav aria-label="Path" class="flex w-full min-w-0 items-center overflow-x-auto text-sm @3xl:w-auto @3xl:flex-1">
+        @for (crumb of crumbs(); track crumb.path; let first = $first) {
+          @if (!first) {
+            <ng-icon name="lucideChevronRight" class="text-muted-foreground" aria-hidden="true" />
+          }
+          <button type="button" class="hover:bg-muted min-h-6 max-w-40 shrink-0 truncate rounded px-1.5" (click)="go(crumb.path)">{{ crumb.label }}</button>
+        }
+      </nav>
+      <button hlmBtn size="icon-sm" variant="ghost" aria-label="Refresh" (click)="refresh()"><ng-icon name="lucideRefreshCw" /></button>
+      <button hlmBtn size="icon-sm" variant="ghost" aria-label="New folder" (click)="mkdir()"><ng-icon name="lucideFolderPlus" /></button>
+      <button hlmBtn size="icon-sm" variant="ghost" aria-label="Paste" [disabled]="!canPaste()" (click)="paste()"><ng-icon name="lucideClipboardPaste" /></button>
+      @if (active().kind === 'sftp') {
+        <label class="hover:bg-muted focus-within:ring-ring/50 flex size-8 cursor-pointer items-center justify-center rounded-md focus-within:ring-3">
+          <span class="sr-only">Upload files</span>
+          <ng-icon name="lucideUpload" />
+          <input type="file" multiple class="sr-only" (change)="pickFiles($event)" />
+        </label>
+      }
+      <label class="flex min-h-6 items-center gap-1.5 text-xs">
+        <hlm-checkbox [checked]="showHidden()" (checkedChange)="showHidden.set($event)" /> Hidden
+      </label>
+      <label class="sr-only" for="fm-sort">Sort by</label>
+      <hlm-native-select selectId="fm-sort" size="sm" [value]="sortKey()" (valueChange)="sortKey.set($any($event))">
+        <option value="name">Name</option>
+        <option value="size">Size</option>
+        <option value="mtime">Modified</option>
+      </hlm-native-select>
+    </div>
+
+    @if (selection().length) {
+      <div class="bg-muted flex flex-wrap items-center gap-1 border-b px-3 py-1 text-sm">
+        <span class="mr-2" role="status">{{ selection().length }} selected</span>
+        <button hlmBtn size="xs" variant="outline" [hlmDropdownMenuTrigger]="sendMenu" [hlmDropdownMenuTriggerData]="{ $implicit: selection() }">
+          <ng-icon name="lucideSend" /> Copy to…
+        </button>
+        <button hlmBtn size="xs" variant="outline" (click)="copy(selection())"><ng-icon name="lucideCopy" /> Copy</button>
+        <button hlmBtn size="xs" variant="destructive" (click)="remove(selection())"><ng-icon name="lucideTrash2" /> Delete</button>
+        <button hlmBtn size="xs" variant="ghost" (click)="selectAll(false)">Clear</button>
+      </div>
+    }
+
+    @if (error()) {
+      <p class="text-destructive px-3 py-2 text-sm" role="alert">{{ error() }}</p>
+    }
+
+    <div class="min-h-0 flex-1 overflow-y-auto" (dragover)="dragFiles($event)" (drop)="dropFiles($event)">
+      @if (busy() && !shown().length) {
+        <div class="flex justify-center p-8"><hlm-spinner /></div>
+      } @else {
+        @if (shown().length) {
+          <label class="text-muted-foreground flex min-h-8 items-center gap-3 border-b px-3 text-xs">
+            <hlm-checkbox [checked]="selection().length === shown().length" (checkedChange)="selectAll($event)" />
+            Select all
+          </label>
+        }
+        <ul>
+          @for (entry of shown(); track entry.filename) {
+            <li class="hover:bg-muted/60 flex items-center gap-3 border-b px-3" draggable="true" (dragstart)="dragStart($event, entry)">
+              <hlm-checkbox [aria-label]="'Select ' + entry.filename" [checked]="selected().has(entry.filename)" (checkedChange)="select(entry.filename, $event)" />
+              <button type="button" class="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm" (click)="openEntry(entry)">
+                <ng-icon [name]="isDir(entry.st_mode) ? 'lucideFolder' : 'lucideFile'" class="shrink-0" [class]="isDir(entry.st_mode) ? 'text-primary' : 'text-muted-foreground'" />
+                <span class="truncate">{{ entry.filename }}</span>
+              </button>
+              <span class="text-muted-foreground hidden w-20 shrink-0 text-right text-xs @lg:inline">{{ isDir(entry.st_mode) ? '' : fmtSize(entry.st_size) }}</span>
+              <span class="text-muted-foreground hidden w-44 shrink-0 text-right text-xs @3xl:inline">{{ fmtTime(entry.st_mtime) }}</span>
+              <span class="flex shrink-0">
+                <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Copy ' + entry.filename + ' to'" [hlmDropdownMenuTrigger]="sendMenu" [hlmDropdownMenuTriggerData]="{ $implicit: [entry] }">
+                  <ng-icon name="lucideSend" />
+                </button>
+                @if (!isDir(entry.st_mode)) {
+                  <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Download ' + entry.filename" (click)="download(entry)">
+                    <ng-icon name="lucideDownload" />
+                  </button>
+                }
+                <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Rename ' + entry.filename" (click)="rename(entry)">
+                  <ng-icon name="lucidePencil" />
+                </button>
+                <button hlmBtn size="icon-xs" variant="ghost" [attr.aria-label]="'Delete ' + entry.filename" (click)="remove([entry])">
+                  <ng-icon name="lucideTrash2" />
+                </button>
+              </span>
+            </li>
+          } @empty {
+            @if (!error()) {
+              <li class="text-muted-foreground p-4 text-sm">This folder is empty.</li>
+            }
+          }
+        </ul>
+      }
+    </div>
+
+    @if (transfers().length) {
+      <section class="max-h-40 shrink-0 overflow-y-auto border-t px-3 py-2" aria-label="Transfers">
+        <h3 class="text-muted-foreground pb-1 text-xs font-medium">Transfers</h3>
+        @for (t of transfers(); track t.id) {
+          <div class="flex items-center gap-3 py-0.5 text-xs">
+            <hlm-progress class="w-32 shrink-0" [value]="t.state === 'done' ? 100 : percent(t)" [attr.aria-label]="'Transfer ' + t.state">
+              <hlm-progress-indicator />
+            </hlm-progress>
+            <span class="min-w-0 flex-1 truncate" [class.text-destructive]="t.error">{{ transferLabel(t) }}</span>
+            @if (isActive(t)) {
+              <button hlmBtn size="icon-xs" variant="ghost" aria-label="Cancel transfer" (click)="cancel(t.id)"><ng-icon name="lucideX" /></button>
+            }
+          </div>
+        }
+      </section>
+    }
+  </section>
+
+  @if (preview(); as file) {
+    <app-file-preview [file]="file" (closed)="preview.set(null)" />
+  }
+</div>
+
+<ng-template #sendMenu let-items>
+  <hlm-dropdown-menu class="w-52">
+    @for (sys of systems(); track sys.id) {
+      @if (sys.id !== active().id) {
+        <button hlmDropdownMenuItem (triggered)="sendTo(items, sys)">{{ sys.label }}</button>
+      }
+    } @empty {
+      <p class="text-muted-foreground px-2 py-1.5 text-sm">Nowhere else to copy to.</p>
+    }
+    @if (systems().length === 1) {
+      <p class="text-muted-foreground px-2 py-1.5 text-sm">Open an SSH session or add a remote.</p>
+    }
+  </hlm-dropdown-menu>
+</ng-template>
+
+@if (waiting(); as job) {
+  <hlm-dialog state="open">
+    <hlm-dialog-content *hlmDialogPortal="let ctx" [showCloseButton]="false">
+      <hlm-dialog-header>
+        <h2 hlmDialogTitle>File already exists</h2>
+        <p hlmDialogDescription class="break-all">{{ job.conflict }}</p>
+      </hlm-dialog-header>
+      <label class="flex items-center gap-2 text-sm">
+        <hlm-checkbox [checked]="applyAll()" (checkedChange)="applyAll.set($event)" />
+        Do the same for the rest of this transfer
+      </label>
+      <hlm-dialog-footer>
+        <button hlmBtn variant="outline" autofocus (click)="resolve('skip')">Skip</button>
+        <button hlmBtn variant="secondary" (click)="resolve('rename')">Keep both</button>
+        <button hlmBtn variant="destructive" (click)="resolve('overwrite')">Overwrite</button>
+      </hlm-dialog-footer>
+    </hlm-dialog-content>
+  </hlm-dialog>
+}
+
+@if (editingRemote(); as editing) {
+  <app-remote-dialog [remote]="editing.remote" [protocols]="protocols()" (saved)="loadRemotes()" (closed)="editingRemote.set(null)" />
+}

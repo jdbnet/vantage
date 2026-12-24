@@ -2,12 +2,14 @@ package syncx
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -75,6 +77,9 @@ func (c *Client) syncSharedFiles() {
 	c.clearFileError()
 }
 
+// A sharedPass is one reconciliation of the local shared folder with the
+// server's. The manifest records what both sides held when they last agreed,
+// which is what tells an edit apart from a stale copy.
 func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 	local, skipped, err := walkSharedSkipped(root)
 	if err != nil {
@@ -102,19 +107,27 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 			skipped = append(skipped, p)
 		}
 	}
-	// synced holds paths known to be on both sides.
-	synced := map[string]bool{}
-	for p := range remoteM {
-		if _, ok := localM[p]; ok {
-			synced[p] = true
+
+	next := map[string]fileMeta{}
+	keep := func(p string) {
+		if old, ok := prev[p]; ok {
+			next[p] = old
 		}
+	}
+	// One file that cannot be transferred must not stop the rest.
+	var failed []error
+	fail := func(p string, err error) {
+		failed = append(failed, fmt.Errorf("%s: %w", p, err))
+		keep(p)
 	}
 
 	now := time.Now()
 	var uploads, downloads []fileMeta
+	var conflicts []string
 	var delLocal, delRemote []string
 	for p := range paths {
 		if ignoredSharedPath(p) || underAny(p, skipped) {
+			keep(p)
 			continue
 		}
 		L, lok := localM[p]
@@ -122,6 +135,7 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 		old, pok := prev[p]
 		changed := func(f fileMeta) bool { return !f.Dir && (f.Size != old.Size || f.Mtime != old.Mtime) }
 		if (lok && fileUnstable(L, now)) || (rok && fileUnstable(R, now)) {
+			keep(p)
 			continue
 		}
 		switch {
@@ -138,22 +152,41 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 			} else {
 				downloads = append(downloads, R)
 			}
-		case lok && rok:
-			if L.Dir && R.Dir {
-				continue
-			}
-			if L.Dir != R.Dir {
-				continue
-			}
-			if !L.Dir && L.Size == R.Size && L.Mtime == R.Mtime {
-				continue
-			}
-			if L.Mtime >= R.Mtime {
-				uploads = append(uploads, L)
-			} else {
-				downloads = append(downloads, R)
-			}
+		case L.Dir != R.Dir:
+			fail(p, errors.New("is a file on one side and a folder on the other"))
+		case L.Dir || (L.Size == R.Size && L.Mtime == R.Mtime):
+			next[p] = L
+		case pok && !changed(R):
+			uploads = append(uploads, L)
+		case pok && !changed(L):
+			downloads = append(downloads, R)
+		default:
+			// Both sides changed. The newer one keeps the name.
+			conflicts = append(conflicts, p)
 		}
+	}
+
+	for _, p := range conflicts {
+		L, R := localM[p], remoteM[p]
+		copyPath := conflictName(p, now)
+		abs := filepath.Join(root, filepath.FromSlash(copyPath))
+		if L.Mtime >= R.Mtime {
+			if ok, err := getRemoteFileAs(base, key, abs, R); err != nil {
+				fail(p, err)
+				continue
+			} else if !ok {
+				keep(p)
+				continue
+			}
+			uploads = append(uploads, L)
+		} else {
+			if err := os.Rename(filepath.Join(root, filepath.FromSlash(p)), abs); err != nil {
+				fail(p, err)
+				continue
+			}
+			downloads = append(downloads, R)
+		}
+		log.Printf("sync files: %s changed on both sides; the older copy is %s", p, copyPath)
 	}
 
 	sortFiles(uploads)
@@ -163,43 +196,65 @@ func reconcileSharedFiles(st *store.Store, root, base, key string) error {
 
 	for _, f := range uploads {
 		sent, err := putRemoteFile(base, key, root, f)
-		if err != nil {
-			return err
-		}
-		if sent {
-			synced[f.Path] = true
+		switch {
+		case err != nil:
+			fail(f.Path, err)
+		case sent:
+			next[f.Path] = f
+		default:
+			keep(f.Path)
 		}
 	}
 	for _, f := range downloads {
-		if err := getRemoteFile(base, key, root, f); err != nil {
-			return err
+		abs := filepath.Join(root, filepath.FromSlash(f.Path))
+		got, err := getRemoteFileAs(base, key, abs, f)
+		switch {
+		case err != nil:
+			fail(f.Path, err)
+		case got:
+			next[f.Path] = f
+		default:
+			keep(f.Path)
 		}
-		synced[f.Path] = true
 	}
 	for _, p := range emptiedOnly(delRemote, remoteM) {
 		if err := deleteRemoteFile(base, key, p); err != nil {
-			return err
+			fail(p, err)
 		}
 	}
 	for _, p := range delLocal {
 		abs := filepath.Join(root, filepath.FromSlash(p))
 		// Deepest first. A folder that still holds something stays.
-		_ = os.Remove(abs)
-	}
-
-	after, err := walkShared(root)
-	if err != nil {
-		return err
-	}
-	// A file that appeared during this pass has not been sent yet. Recording it
-	// would make the next pass read it as deleted on the server.
-	var known []fileMeta
-	for _, f := range manifestAfter(after, prev, time.Now()) {
-		if _, ok := prev[f.Path]; ok || synced[f.Path] {
-			known = append(known, f)
+		if err := os.Remove(abs); err != nil && !localM[p].Dir && !os.IsNotExist(err) {
+			fail(p, err)
 		}
 	}
-	return saveManifest(st, known)
+
+	known := make([]fileMeta, 0, len(next))
+	for _, f := range next {
+		known = append(known, f)
+	}
+	sortFiles(known)
+	if err := saveManifest(st, known); err != nil {
+		return err
+	}
+	if len(failed) > 1 {
+		return fmt.Errorf("%w (and %d more)", failed[0], len(failed)-1)
+	}
+	if len(failed) == 1 {
+		return failed[0]
+	}
+	return nil
+}
+
+// conflictName names the copy kept when a file changed on both sides.
+func conflictName(p string, at time.Time) string {
+	dir, name := path.Split(p)
+	ext := path.Ext(name)
+	if ext == name {
+		ext = ""
+	}
+	return dir + strings.TrimSuffix(name, ext) + " (conflict " + at.Format("2006-01-02 150405") + ")" + ext
 }
 
 func underAny(p string, roots []string) bool {
@@ -241,20 +296,6 @@ func fileUnstable(f fileMeta, now time.Time) bool {
 	}
 	age := now.Sub(time.Unix(f.Mtime, 0))
 	return age >= 0 && age < fileQuietAge
-}
-
-func manifestAfter(after []fileMeta, prev map[string]fileMeta, now time.Time) []fileMeta {
-	out := make([]fileMeta, 0, len(after))
-	for _, f := range after {
-		if fileUnstable(f, now) {
-			if old, ok := prev[f.Path]; ok {
-				out = append(out, old)
-			}
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
 }
 
 func sortFiles(files []fileMeta) {
@@ -483,62 +524,71 @@ func putRemoteFile(base, key, root string, f fileMeta) (bool, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return false, httpStatusError("files put", resp.StatusCode)
+		return false, responseError("files put", resp)
 	}
 	return true, nil
 }
 
-func getRemoteFile(base, key, root string, f fileMeta) error {
-	abs := filepath.Join(root, filepath.FromSlash(f.Path))
+// getRemoteFileAs writes the server's f to abs. It reports false when the file
+// changed while being fetched, which leaves it for the next pass.
+func getRemoteFileAs(base, key, abs string, f fileMeta) (bool, error) {
 	if f.Dir {
-		return os.MkdirAll(abs, 0o777)
+		return true, os.MkdirAll(abs, 0o777)
 	}
 	if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {
-		return err
+		return false, err
 	}
 	req, err := http.NewRequest(http.MethodGet, contentURL(base, f.Path), nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	resp, err := fileHTTP.Do(req)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return httpStatusError("files get", resp.StatusCode)
+		return false, responseError("files get", resp)
 	}
 	tmp := abs + ".vantage-tmp"
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o666)
 	if err != nil {
-		return err
+		return false, err
 	}
 	n, copyErr := io.Copy(out, io.LimitReader(resp.Body, maxSyncFileBytes+1))
-	_ = out.Close()
+	if closeErr := out.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
 	if copyErr != nil {
 		_ = os.Remove(tmp)
-		return copyErr
+		return false, copyErr
 	}
 	if n != f.Size {
 		_ = os.Remove(tmp)
-		return nil
+		return false, nil
+	}
+	_ = os.Chmod(tmp, 0o666)
+	if f.Mtime > 0 {
+		t := time.Unix(f.Mtime, 0)
+		_ = os.Chtimes(tmp, t, t)
 	}
 	if err := replaceFile(tmp, abs); err != nil {
-		return err
+		return false, err
 	}
-	_ = os.Chmod(abs, 0o666)
-	mtime := f.Mtime
-	if ms := resp.Header.Get("X-Vantage-Mtime"); ms != "" {
-		if unix, err := strconv.ParseInt(ms, 10, 64); err == nil && unix > 0 {
-			mtime = unix
-		}
+	return true, nil
+}
+
+// responseError keeps the server's explanation alongside the status.
+func responseError(op string, resp *http.Response) error {
+	var body struct {
+		Error string `json:"error"`
 	}
-	if mtime > 0 {
-		t := time.Unix(mtime, 0)
-		_ = os.Chtimes(abs, t, t)
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body)
+	if body.Error != "" {
+		return fmt.Errorf("%s: %s", op, body.Error)
 	}
-	return nil
+	return httpStatusError(op, resp.StatusCode)
 }
 
 func deleteRemoteFile(base, key, rel string) error {

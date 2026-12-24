@@ -1,27 +1,14 @@
-import { createApp } from "vue";
-import { createPinia } from "pinia";
-import App from "./App.vue";
-import "./style.css";
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
+import { App } from './app/app';
+import { startDesktopRuntime } from './app/core/desktopBridge';
 
-// Guacamole decodes display images with ImageDecoder when the web view has it,
-// and a failed decode there blocks every later frame. Without it the library
-// loads images the older way, which carries on past a bad one. Apple's WebKit
-// only: that is where the freezes were reported.
-if (navigator.vendor === "Apple Computer, Inc.") {
-  Object.defineProperty(window, "ImageDecoder", { value: undefined, configurable: true });
+// Guacamole draws through ImageDecoder where it exists, which misrenders in
+// WebKit; without it Guacamole falls back to the path that works.
+if (/Apple/.test(navigator.vendor || '')) {
+  Object.defineProperty(window, 'ImageDecoder', { value: undefined });
 }
 
-const app = createApp(App);
-// Saving and deleting would otherwise fail without a word.
-app.config.errorHandler = (err) => {
-  console.error(err);
-  window.alert(err instanceof Error ? err.message : String(err));
-};
-app.use(createPinia());
-app.mount("#app");
+startDesktopRuntime();
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
-}
+bootstrapApplication(App, appConfig).catch((err) => console.error(err));

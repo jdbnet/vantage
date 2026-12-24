@@ -27,7 +27,7 @@ func TestTCPOpen(t *testing.T) {
 		}
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port
-	if !tcpOpen(t.Context(), "127.0.0.1", port, time.Second) {
+	if took, up := tcpOpen(t.Context(), "127.0.0.1", port, time.Second); !up || (hostPing{Latency: took}).latencyMS() < 1 {
 		t.Fatal("expected listener to be up")
 	}
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
@@ -36,7 +36,7 @@ func TestTCPOpen(t *testing.T) {
 	}
 	closedPort := closed.Addr().(*net.TCPAddr).Port
 	_ = closed.Close()
-	if tcpOpen(t.Context(), "127.0.0.1", closedPort, 200*time.Millisecond) {
+	if _, up := tcpOpen(t.Context(), "127.0.0.1", closedPort, 200*time.Millisecond); up {
 		t.Fatal("expected closed port to be down")
 	}
 }

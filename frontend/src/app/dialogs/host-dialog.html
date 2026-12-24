@@ -1,0 +1,158 @@
+<hlm-dialog state="open" (closed)="closed.emit()">
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ host() ? 'Edit host' : 'Add host' }}</h2>
+      <p hlmDialogDescription class="sr-only">Connection details and credentials</p>
+    </hlm-dialog-header>
+
+    <form class="grid gap-4" (submit)="save($event)">
+      <div hlmField>
+        <label hlmFieldLabel for="host-label">Name</label>
+        <input hlmInput id="host-label" autocomplete="off" autofocus [formField]="hostForm.label" />
+      </div>
+
+      <div class="grid grid-cols-[7rem_1fr_6rem] gap-2">
+        <div hlmField>
+          <label hlmFieldLabel for="host-protocol">Protocol</label>
+          <hlm-native-select selectId="host-protocol" class="w-full" [value]="model().protocol" (valueChange)="setProtocol($event)">
+            <option value="ssh">SSH</option>
+            <option value="vnc">VNC</option>
+            <option value="rdp">RDP</option>
+          </hlm-native-select>
+        </div>
+        <div hlmField>
+          <label hlmFieldLabel for="host-hostname">Hostname or IP</label>
+          <input hlmInput id="host-hostname" autocomplete="off" spellcheck="false" [formField]="hostForm.hostname" />
+        </div>
+        <div hlmField>
+          <label hlmFieldLabel for="host-port">Port</label>
+          <input hlmInput id="host-port" type="number" [formField]="hostForm.port" />
+        </div>
+      </div>
+
+      <fieldset hlmFieldSet class="gap-3">
+        <legend hlmFieldLegend variant="label">Sign in with</legend>
+        <hlm-toggle-group
+          type="single"
+          variant="outline"
+          size="sm"
+          [nullable]="false"
+          [value]="model().credentials"
+          (valueChange)="patch({ credentials: $any($event) })"
+        >
+          <button hlmToggleGroupItem type="button" value="identity">Saved identity</button>
+          <button hlmToggleGroupItem type="button" value="inline">This host only</button>
+        </hlm-toggle-group>
+
+        @if (model().credentials === 'identity') {
+          @if (inventory.identities().length) {
+            <div hlmField>
+              <label hlmFieldLabel for="host-identity">Identity</label>
+              <hlm-native-select selectId="host-identity" class="w-full" [value]="model().identityId" (valueChange)="patch({ identityId: $any($event) })">
+                @for (identity of inventory.identities(); track identity.id) {
+                  <option [value]="identity.id" [selected]="identity.id === model().identityId">
+                    {{ identity.label }}{{ identity.ssh_username ? ' (' + identity.ssh_username + ')' : '' }}
+                  </option>
+                }
+              </hlm-native-select>
+            </div>
+          } @else {
+            <p class="text-muted-foreground text-sm">You have no saved identities yet.</p>
+          }
+          <button hlmBtn type="button" variant="link" size="sm" class="justify-self-start px-0" (click)="newIdentity()">
+            New identity
+          </button>
+        } @else {
+          @if (model().protocol === 'ssh') {
+            <div hlmField>
+              <label hlmFieldLabel for="host-auth">Authentication</label>
+              <hlm-native-select selectId="host-auth" class="w-full" [value]="model().authType" (valueChange)="patch({ authType: $any($event) })">
+                <option value="password">Password</option>
+                <option value="publickey">Private key</option>
+              </hlm-native-select>
+            </div>
+          }
+          <div hlmField>
+            <label hlmFieldLabel for="host-user">Username{{ model().protocol === 'vnc' ? ' (optional)' : '' }}</label>
+            <input hlmInput id="host-user" autocomplete="off" spellcheck="false" [formField]="hostForm.username" />
+          </div>
+          @if (model().protocol === 'rdp') {
+            <div hlmField>
+              <label hlmFieldLabel for="host-domain">Domain (optional)</label>
+              <input hlmInput id="host-domain" autocomplete="off" [formField]="hostForm.domain" />
+            </div>
+          }
+          @if (model().protocol !== 'ssh' || model().authType === 'password') {
+            <div hlmField>
+              <label hlmFieldLabel for="host-password">Password</label>
+              <input hlmInput id="host-password" type="password" autocomplete="new-password" [formField]="hostForm.password" />
+              @if (keepsSecret()) {
+                <p hlmFieldDescription>Leave blank to keep the stored password.</p>
+              }
+            </div>
+          } @else {
+            <div hlmField>
+              <label hlmFieldLabel for="host-key">Private key (PEM)</label>
+              <textarea hlmTextarea id="host-key" rows="5" class="font-mono text-xs" spellcheck="false" [formField]="hostForm.privateKey"></textarea>
+              @if (keepsSecret()) {
+                <p hlmFieldDescription>Leave blank to keep the stored key.</p>
+              }
+            </div>
+            <div hlmField>
+              <label hlmFieldLabel for="host-passphrase">Key passphrase (optional)</label>
+              <input hlmInput id="host-passphrase" type="password" autocomplete="new-password" [formField]="hostForm.passphrase" />
+            </div>
+          }
+        }
+      </fieldset>
+
+      @if (model().protocol === 'ssh') {
+        <div hlmField>
+          <label hlmFieldLabel for="host-jump">Jump host</label>
+          <hlm-native-select selectId="host-jump" class="w-full" [value]="model().jumpHostId" (valueChange)="patch({ jumpHostId: $any($event) })">
+            <option value="">None (direct)</option>
+            @for (h of jumpHosts(); track h.id) {
+              <option [value]="h.id" [selected]="h.id === model().jumpHostId">{{ h.label }} ({{ h.hostname }})</option>
+            }
+          </hlm-native-select>
+        </div>
+      }
+
+      <div hlmField>
+        <label hlmFieldLabel for="host-folder">Folder</label>
+        <hlm-native-select selectId="host-folder" class="w-full" [value]="model().folderId" (valueChange)="patch({ folderId: $any($event) })">
+          <option value="">Home</option>
+          @for (folder of inventory.folders(); track folder.id) {
+            <option [value]="folder.id" [selected]="folder.id === model().folderId">{{ inventory.folderPath(folder.id) }}</option>
+          }
+        </hlm-native-select>
+      </div>
+
+      <div hlmField>
+        <label hlmFieldLabel for="host-tags">Tags</label>
+        <input hlmInput id="host-tags" autocomplete="off" placeholder="web, production" [formField]="hostForm.tags" />
+        @if (unusedTags().length) {
+          <div class="flex flex-wrap gap-1">
+            @for (tag of unusedTags(); track tag) {
+              <button hlmBtn type="button" variant="secondary" size="xs" [attr.aria-label]="'Add tag ' + tag" (click)="addTag(tag)">+ {{ tag }}</button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (error()) {
+        <p class="text-destructive text-sm" role="alert">{{ error() }}</p>
+      }
+
+      <hlm-dialog-footer>
+        <button hlmBtn type="button" variant="outline" (click)="closed.emit()">Cancel</button>
+        <button hlmBtn type="submit" [disabled]="busy() || hostForm().invalid()">
+          @if (busy()) {
+            <hlm-spinner />
+          }
+          {{ host() ? 'Save' : 'Add host' }}
+        </button>
+      </hlm-dialog-footer>
+    </form>
+  </hlm-dialog-content>
+</hlm-dialog>
