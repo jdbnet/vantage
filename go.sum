@@ -124,6 +124,8 @@ github.com/vmware/go-nfs-client v0.0.0-20190605212624-d43b92724c1b h1:RUrsc0B9xF
 github.com/vmware/go-nfs-client v0.0.0-20190605212624-d43b92724c1b/go.mod h1:psQdhrCc+fimC/8/U+PboPiIMcdmKgRdAtcMnhXhjzI=
 github.com/wailsapp/wails/v3 v3.1.0 h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=
 github.com/wailsapp/wails/v3 v3.1.0/go.mod h1:tzDY3W1jzN3ksSqfGalTt7K3PwnGfIqtl+IgIXlXz0I=
+github.com/wailsapp/wails/v3 v3.2.0 h1:CdTkEmAButX9ATuL4CqRC/H71ShCfO72/wc6EkJgLcg=
+github.com/wailsapp/wails/v3 v3.2.0/go.mod h1:34yPGGxoPXWpYB+CbaEbTw+6qcYKpLoWAq1rOOeri/Y=
 github.com/wwt/guac v1.4.0 h1:7B8tn39xqfT7f0oOqeo3DyA8QM1DklgFwpMv3/KwBiY=
 github.com/wwt/guac v1.4.0/go.mod h1:GB3wd5m4y4hJUGF7cl/VJMsozwFisLZBJlypTz/AIhs=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
