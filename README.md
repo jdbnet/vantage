@@ -2,13 +2,53 @@
   <img src="frontend/public/favicon.svg" alt="Vantage" width="128" />
 
   # Vantage
+
+  Local-first SSH, VNC, and RDP client with a built-in file manager.
+
 </div>
 
-Local-first SSH, VNC, and RDP client with a built-in file manager for local paths, live SFTP, and saved remotes such as S3, Cloudflare R2, SMB, NFS, FTP, and WebDAV. The desktop app stores its own inventory. [vantaged](#vantaged) is the same app as a server, for a browser UI and for syncing that inventory between machines.
+The file manager covers local paths, live SFTP, and saved remotes such as S3, Cloudflare R2, SMB, NFS, FTP, and WebDAV. The desktop app stores its own inventory. [vantaged](#vantaged) is the same app as a server, for a browser UI and for syncing that inventory between machines.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Vantage, with hosts on the left and a remote file browser on the right" width="960" />
+  <img src="img/screenshots/tour.webp" alt="A tour of Vantage: home, terminal with SFTP, file manager, command palette, adding a host and snippets" />
 </p>
+
+## Screenshots
+
+Click any screenshot to see it full size. All data shown is made up.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="img/screenshots/home.png"><img src="img/screenshots/home.png" alt="Home" /></a>
+      <br /><sub>Home</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="img/screenshots/terminal.png"><img src="img/screenshots/terminal.png" alt="SSH terminal with SFTP" /></a>
+      <br /><sub>SSH terminal with SFTP</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="img/screenshots/files.png"><img src="img/screenshots/files.png" alt="File manager" /></a>
+      <br /><sub>File manager</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="img/screenshots/palette.png"><img src="img/screenshots/palette.png" alt="Command palette" /></a>
+      <br /><sub>Command palette</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="img/screenshots/add-host.png"><img src="img/screenshots/add-host.png" alt="Adding a host" /></a>
+      <br /><sub>Adding a host</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="img/screenshots/snippets.png"><img src="img/screenshots/snippets.png" alt="Saved snippets" /></a>
+      <br /><sub>Saved snippets</sub>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
@@ -18,6 +58,9 @@ Local-first SSH, VNC, and RDP client with a built-in file manager for local path
 - **Browser UI**: Run [vantaged](#vantaged) as a container to use Vantage from any browser
 - **Two-way sync**: Replicate folders, hosts, tags, identities, remotes, snippets and known hosts between machines via vantaged
 - **Identities and snippets**: Reuse credentials and saved commands across hosts
+- **Quick connect and command palette**: Open a one-off session without saving a host, or press Ctrl+Shift+K (Cmd+K on macOS) to jump to hosts and actions
+- **Jump hosts, tags and folders**: Reach machines behind a bastion and keep a long list organised
+- **Connection history, API keys, import and export**: See recent sessions, issue scoped keys, and move an inventory as a file
 - **Shared files over RDP**: A shared folder is mapped as a drive in RDP sessions
 - **Cross-platform**: Windows, macOS and Linux (.deb, Arch and standalone binary)
 
@@ -28,7 +71,7 @@ Downloads: [GitHub Releases](https://github.com/jdbnet/vantage/releases).
 | Platform | Install |
 | --- | --- |
 | Windows | Run `vantage_*_windows_amd64-setup.exe` |
-| macOS | Unzip and move **Vantage** to Applications. The build is unsigned: right-click, then Open, the first time |
+| macOS (Apple silicon) | Unzip and move **Vantage** to Applications. The build is unsigned: right-click, then Open, the first time |
 | Linux (.deb) | `sudo apt install ./vantage_*_amd64.deb`, or the APT repo below |
 | Linux (Arch) | `sudo pacman -S vantage` after the pacman repo below |
 | Linux (binary) | `chmod +x vantage_*_linux_amd64 && ./vantage_*_linux_amd64` |
@@ -102,7 +145,7 @@ services:
       - ./data/shared:/data/shared
 ```
 
-Open `http://127.0.0.1:7687`. Set **guacd address** to `guacd:4822` and leave **Drive path inside guacd** blank.
+Open `http://127.0.0.1:7687`. vantaged serves plain HTTP unless you pass `--tls-cert` and `--tls-key`, so put it behind a TLS reverse proxy before reaching it over a network. Set **guacd address** to `guacd:4822` and leave **Drive path inside guacd** blank.
 
 vantaged runs as UID 65532, and the compose file runs guacd as the same user so both can read and write the RDP drive. `data` must be owned by 65532 before the first start. A bind mount owned by your user fails with `unable to open database file (14)`.
 
