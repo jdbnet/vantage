@@ -18,6 +18,7 @@ import {
   lucideFile,
   lucideFolder,
   lucideFolderPlus,
+  lucideFolderUp,
   lucideHardDrive,
   lucidePencil,
   lucidePlus,
@@ -63,8 +64,10 @@ import {
   renameOn,
   streamUrlOn,
   transferLabel,
+  uploadOn,
   type FileSystemRef,
 } from './systems';
+import { acceptFiles, hasFiles, topNames, treeFromDrop, treeFromFiles, type UploadTree } from './upload';
 
 const DRAG_TYPE = 'application/x-vantage-files';
 type SortKey = 'name' | 'size' | 'mtime';
@@ -93,6 +96,7 @@ type SortKey = 'name' | 'size' | 'mtime';
       lucideFile,
       lucideFolder,
       lucideFolderPlus,
+      lucideFolderUp,
       lucideHardDrive,
       lucidePencil,
       lucidePlus,
@@ -163,6 +167,12 @@ export class FileManager {
   protected readonly canPaste = computed(() => this.clipboard() !== null);
   protected readonly editingRemote = signal<{ remote: RemoteRow | null } | null>(null);
 
+  protected readonly dragging = signal(false);
+  protected readonly uploads = signal<{ id: number; label: string; percent: number }[]>([]);
+  /** WebKitGTK's file chooser cannot pick folders, so they can only be dragged in there. */
+  protected readonly canPickFolder = !(isDesktopShell() && navigator.userAgent.includes('Linux'));
+
+  private uploadId = 0;
   private loadSeq = 0;
   private pollTimer = 0;
   private alive = true;
@@ -375,37 +385,96 @@ export class FileManager {
     if (from && from.id !== to.id) void this.transfer(from, data.paths, to);
   }
 
-  /** Files dragged in from the computer can be uploaded to an SSH session. */
+  /** Files and folders dragged in from the computer are uploaded to the open folder. */
   protected dragFiles(event: DragEvent): void {
-    if (this.active().kind === 'sftp' && event.dataTransfer?.types.includes('Files')) event.preventDefault();
+    if (!hasFiles(event)) return;
+    acceptFiles(event);
+    this.dragging.set(true);
+  }
+
+  protected dragLeave(event: DragEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (!to || !(event.currentTarget as HTMLElement).contains(to)) this.dragging.set(false);
   }
 
   protected dropFiles(event: DragEvent): void {
-    if (this.active().kind !== 'sftp' || !event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    void this.upload(Array.from(event.dataTransfer.files));
+    if (!event.dataTransfer || !hasFiles(event)) return;
+    acceptFiles(event);
+    this.dragging.set(false);
+    const sys = this.active();
+    const folder = this.cwd();
+    treeFromDrop(event.dataTransfer).then(
+      (tree) => this.upload(sys, folder, tree),
+      (e) => toastError(e, 'Could not read the dropped files'),
+    );
   }
 
   protected pickFiles(event: Event): void {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
-    void this.upload(files);
+    void this.upload(this.active(), this.cwd(), treeFromFiles(files));
   }
 
-  private async upload(files: File[]): Promise<void> {
-    const sys = this.active();
-    const folder = this.cwd();
-    for (const file of files) {
-      const id = toast.loading(`Uploading ${file.name}…`);
+  private async upload(sys: FileSystemRef, folder: string, tree: UploadTree): Promise<void> {
+    const names = topNames(tree);
+    if (!names.length) return;
+    if (!folder) {
+      toast.error('Wait for the folder to open, then upload again');
+      return;
+    }
+    const existing = new Set(this.entries().map((e) => e.filename));
+    const clashes = names.filter((n) => existing.has(n));
+    if (clashes.length) {
+      const ok = await this.prompts.confirm({
+        title: clashes.length === 1 ? `Replace ${clashes[0]}?` : `Replace ${clashes.length} items?`,
+        description: 'Folders are merged. Files with the same name are overwritten.',
+        action: 'Upload',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+
+    const id = ++this.uploadId;
+    const what = names.length === 1 ? names[0] : `${names.length} items`;
+    this.uploads.update((all) => [...all, { id, label: `Uploading ${what}`, percent: 0 }]);
+    const total = tree.files.reduce((sum, f) => sum + f.file.size, 0);
+    const under = (relative: string) => relative.split('/').filter(Boolean).reduce((dir, part) => joinFile(sys, dir, part), folder);
+    let done = 0;
+    let failed = 0;
+    let failure = '';
+
+    for (const path of tree.folders) {
       try {
-        await api.sftpUpload(sys.connId, folder, file);
-        toast.success(`Uploaded ${file.name}`, { id });
+        await mkdirOn(sys, under(path));
       } catch (e) {
-        toast.error(`${file.name}: ${errorMessage(e, 'upload failed')}`, { id });
+        // Usually it is there already. If not, the files inside it report why, but an empty folder cannot.
+        if (!tree.files.some((f) => f.folder === path || f.folder.startsWith(path + '/'))) {
+          failure ||= `${path}: ${errorMessage(e, 'could not create the folder')}`;
+        }
       }
     }
-    await this.load();
+    for (const [index, { folder: relative, file }] of tree.files.entries()) {
+      const label = tree.files.length === 1 ? `Uploading ${file.name}` : `Uploading ${index + 1} of ${tree.files.length}: ${file.name}`;
+      const progress = (loaded: number) => {
+        const percent = total ? Math.min(100, Math.round(((done + loaded) / total) * 100)) : 0;
+        this.uploads.update((all) => all.map((u) => (u.id === id ? { id, label, percent } : u)));
+      };
+      progress(0);
+      try {
+        await uploadOn(sys, under(relative), file, progress);
+      } catch (e) {
+        failed++;
+        failure ||= `${file.name}: ${errorMessage(e, 'upload failed')}`;
+      }
+      done += file.size;
+    }
+
+    this.uploads.update((all) => all.filter((u) => u.id !== id));
+    if (failed > 1) toast.error(`${failed} files failed to upload. First: ${failure}`);
+    else if (failure) toast.error(failure);
+    else toast.success(`Uploaded ${what} to ${sys.label}`);
+    if (this.active().id === sys.id && this.cwd() === folder) await this.load();
   }
 
   protected remoteFor(sys: FileSystemRef): RemoteRow | null {

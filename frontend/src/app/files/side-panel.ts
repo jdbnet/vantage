@@ -33,6 +33,7 @@ import { errorMessage, toastError } from '../ui/errors';
 import { fmtSize, isDir, sortEntries } from '../ui/format';
 import { Prompts } from '../ui/prompts';
 import { joinPath, parentPath, sftpSource, sharedSource, type PanelSource, type UploadItem } from './transfer';
+import { acceptFiles, hasFiles } from './upload';
 
 /** The file list beside a session: SFTP for SSH, the Vantage drive for RDP. */
 @Component({
@@ -300,8 +301,8 @@ export class SidePanel {
   }
 
   protected dragOver(event: DragEvent): void {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
+    if (!hasFiles(event)) return;
+    acceptFiles(event);
     this.dragging.set(true);
   }
 
@@ -311,10 +312,10 @@ export class SidePanel {
   }
 
   protected drop(event: DragEvent): void {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
+    if (!hasFiles(event)) return;
+    acceptFiles(event);
     this.dragging.set(false);
-    void this.upload(Array.from(event.dataTransfer.files));
+    void this.upload(Array.from(event.dataTransfer?.files ?? []));
   }
 
   private async upload(files: File[]): Promise<void> {

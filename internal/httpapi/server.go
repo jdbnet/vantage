@@ -151,6 +151,7 @@ func New(d Deps) *Server {
 	mux.HandleFunc("POST /api/local/mkdir", s.auth("sftp:manage", s.handleLocalMkdir))
 	mux.HandleFunc("POST /api/local/rename", s.auth("sftp:manage", s.handleLocalRename))
 	mux.HandleFunc("POST /api/local/remove", s.auth("sftp:manage", s.handleLocalRemove))
+	mux.HandleFunc("POST /api/local/upload", s.auth("sftp:manage", s.handleLocalUpload))
 	mux.HandleFunc("GET /api/local/download", s.auth("sftp:manage", s.handleLocalDownload))
 	mux.HandleFunc("GET /api/local/stream", s.auth("sftp:manage", s.handleLocalStream))
 
@@ -167,6 +168,7 @@ func New(d Deps) *Server {
 	mux.HandleFunc("POST /api/remotes/{id}/mkdir", s.auth("sftp:manage", s.handleRemoteMkdir))
 	mux.HandleFunc("POST /api/remotes/{id}/rename", s.auth("sftp:manage", s.handleRemoteRename))
 	mux.HandleFunc("POST /api/remotes/{id}/remove", s.auth("sftp:manage", s.handleRemoteRemove))
+	mux.HandleFunc("POST /api/remotes/{id}/upload", s.auth("sftp:manage", s.handleRemoteUpload))
 	mux.HandleFunc("GET /api/remotes/{id}/stream", s.auth("sftp:manage", s.handleRemoteStream))
 
 	mux.HandleFunc("POST /api/files/transfers", s.auth("sftp:manage", s.handleCreateTransfer))

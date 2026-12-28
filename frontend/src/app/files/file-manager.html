@@ -26,7 +26,20 @@
 </nav>
 
 <div class="relative flex min-h-0 min-w-0 flex-1">
-  <section class="@container flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Files">
+  <section
+    class="@container relative flex min-h-0 min-w-0 flex-1 flex-col"
+    aria-label="Files"
+    (dragenter)="dragFiles($event)"
+    (dragover)="dragFiles($event)"
+    (dragleave)="dragLeave($event)"
+    (drop)="dropFiles($event)"
+  >
+    @if (dragging()) {
+      <div class="bg-background/90 border-primary pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed text-sm" role="status">
+        <ng-icon name="lucideUpload" class="text-2xl" />
+        Drop files or folders to upload them here
+      </div>
+    }
     <div class="flex flex-wrap items-center gap-1 border-b px-2 py-1">
       <nav aria-label="Path" class="flex w-full min-w-0 items-center overflow-x-auto text-sm @3xl:w-auto @3xl:flex-1">
         @for (crumb of crumbs(); track crumb.path; let first = $first) {
@@ -39,11 +52,16 @@
       <button hlmBtn size="icon-sm" variant="ghost" aria-label="Refresh" (click)="refresh()"><ng-icon name="lucideRefreshCw" /></button>
       <button hlmBtn size="icon-sm" variant="ghost" aria-label="New folder" (click)="mkdir()"><ng-icon name="lucideFolderPlus" /></button>
       <button hlmBtn size="icon-sm" variant="ghost" aria-label="Paste" [disabled]="!canPaste()" (click)="paste()"><ng-icon name="lucideClipboardPaste" /></button>
-      @if (active().kind === 'sftp') {
-        <label class="hover:bg-muted focus-within:ring-ring/50 flex size-8 cursor-pointer items-center justify-center rounded-md focus-within:ring-3">
-          <span class="sr-only">Upload files</span>
-          <ng-icon name="lucideUpload" />
-          <input type="file" multiple class="sr-only" (change)="pickFiles($event)" />
+      <label class="hover:bg-muted focus-within:ring-ring/50 flex size-8 cursor-pointer items-center justify-center rounded-md focus-within:ring-3" title="Upload files">
+        <span class="sr-only">Upload files</span>
+        <ng-icon name="lucideUpload" />
+        <input type="file" multiple class="sr-only" (change)="pickFiles($event)" />
+      </label>
+      @if (canPickFolder) {
+        <label class="hover:bg-muted focus-within:ring-ring/50 flex size-8 cursor-pointer items-center justify-center rounded-md focus-within:ring-3" title="Upload folder">
+          <span class="sr-only">Upload folder</span>
+          <ng-icon name="lucideFolderUp" />
+          <input type="file" webkitdirectory class="sr-only" (change)="pickFiles($event)" />
         </label>
       }
       <label class="flex min-h-6 items-center gap-1.5 text-xs">
@@ -73,7 +91,7 @@
       <p class="text-destructive px-3 py-2 text-sm" role="alert">{{ error() }}</p>
     }
 
-    <div class="min-h-0 flex-1 overflow-y-auto" (dragover)="dragFiles($event)" (drop)="dropFiles($event)">
+    <div class="min-h-0 flex-1 overflow-y-auto">
       @if (busy() && !shown().length) {
         <div class="flex justify-center p-8"><hlm-spinner /></div>
       } @else {
@@ -112,12 +130,25 @@
             </li>
           } @empty {
             @if (!error()) {
-              <li class="text-muted-foreground p-4 text-sm">This folder is empty.</li>
+              <li class="text-muted-foreground p-4 text-sm">This folder is empty. Drop files or folders here to upload them.</li>
             }
           }
         </ul>
       }
     </div>
+
+    @if (uploads().length) {
+      <section class="max-h-32 shrink-0 overflow-y-auto border-t px-3 py-2" aria-label="Uploads">
+        @for (item of uploads(); track item.id) {
+          <div class="flex items-center gap-3 py-0.5 text-xs">
+            <hlm-progress class="w-32 shrink-0" [value]="item.percent" [attr.aria-label]="item.label">
+              <hlm-progress-indicator />
+            </hlm-progress>
+            <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+          </div>
+        }
+      </section>
+    }
 
     @if (transfers().length) {
       <section class="max-h-40 shrink-0 overflow-y-auto border-t px-3 py-2" aria-label="Transfers">

@@ -804,6 +804,10 @@ export const api = {
     return handle(res);
   },
 
+  localUpload(path: string, file: File, onProgress?: UploadProgress): Promise<void> {
+    return uploadFile("/api/local/upload", path, file, onProgress);
+  },
+
   async localMkdir(path: string): Promise<void> {
     const res = await apiFetch("/api/local/mkdir", {
       method: "POST",
@@ -915,6 +919,10 @@ export const api = {
       body: JSON.stringify({ path }),
     });
     return handle(res);
+  },
+
+  remoteUpload(id: string, path: string, file: File, onProgress?: UploadProgress): Promise<void> {
+    return uploadFile(`/api/remotes/${id}/upload`, path, file, onProgress);
   },
 
   async remoteMkdir(id: string, path: string): Promise<void> {

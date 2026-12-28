@@ -88,7 +88,7 @@ func run() error {
 	})
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		application.InvokeSync(func() {
-			enableWebkitPopouts()
+			enableWebkitPopouts(window.ID())
 		})
 	})
 

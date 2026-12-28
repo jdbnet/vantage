@@ -2,7 +2,7 @@
 
 package main
 
-func enableWebkitPopouts() {}
+func enableWebkitPopouts(uint) {}
 
 func (d *Desktop) PopoutSupported() bool {
 	return false

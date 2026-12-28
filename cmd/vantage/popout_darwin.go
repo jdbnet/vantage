@@ -9,7 +9,7 @@ package main
 */
 import "C"
 
-func enableWebkitPopouts() {
+func enableWebkitPopouts(uint) {
 	C.vantage_enable_webkit_popouts()
 }
 

@@ -31,8 +31,15 @@ func (s *Server) desktopUploadCORS(next http.Handler) http.Handler {
 }
 
 func isUploadPath(p string) bool {
-	return (strings.HasPrefix(p, "/api/sftp/") || strings.HasPrefix(p, "/api/shared/")) &&
-		strings.HasSuffix(p, "/upload")
+	if p == "/api/local/upload" {
+		return true
+	}
+	for _, prefix := range []string{"/api/sftp/", "/api/shared/", "/api/remotes/"} {
+		if strings.HasPrefix(p, prefix) {
+			return strings.HasSuffix(p, "/upload")
+		}
+	}
+	return false
 }
 
 func isDesktopOrigin(origin string) bool {

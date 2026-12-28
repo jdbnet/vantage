@@ -63,11 +63,29 @@ static WebKitWebView *on_create(WebKitWebView *parent, WebKitNavigationAction *n
 	return WEBKIT_WEB_VIEW(view);
 }
 
-static void attach_view(WebKitWebView *view) {
+/*
+ * With EnableFileDrop off, Wails connects handlers that refuse every file
+ * dragged in from the system, so the page never hears of it. Its other choice
+ * takes the drop natively and hands the page no files. Removing the refusal
+ * leaves WebKit's own HTML5 drop, which works as it does in a browser.
+ *
+ * WebKit listens to the same signals, so match on the data too: Wails passes
+ * the window ID.
+ */
+static void allow_file_drops(WebKitWebView *view, guint window_id) {
+	const char *signals[] = {"drag-drop", "drag-motion"};
+	for (int i = 0; i < 2; i++) {
+		g_signal_handlers_disconnect_matched(view, G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA,
+			g_signal_lookup(signals[i], GTK_TYPE_WIDGET), 0, NULL, NULL, GUINT_TO_POINTER(window_id));
+	}
+}
+
+static void attach_view(WebKitWebView *view, guint window_id) {
 	if (g_object_get_data(G_OBJECT(view), kAttached)) {
 		return;
 	}
 	g_object_set_data(G_OBJECT(view), kAttached, GINT_TO_POINTER(1));
+	allow_file_drops(view, window_id);
 
 	WebKitSettings *settings = webkit_web_view_get_settings(view);
 	webkit_settings_set_javascript_can_open_windows_automatically(settings, TRUE);
@@ -75,11 +93,17 @@ static void attach_view(WebKitWebView *view) {
 	g_signal_connect(view, "create", G_CALLBACK(on_create), NULL);
 }
 
+typedef struct {
+	guint window_id;
+	int tries;
+	int found;
+} Attach;
+
 static void walk_widget(GtkWidget *widget, gpointer data) {
-	int *found = data;
+	Attach *attach = data;
 	if (WEBKIT_IS_WEB_VIEW(widget)) {
-		attach_view(WEBKIT_WEB_VIEW(widget));
-		*found = 1;
+		attach_view(WEBKIT_WEB_VIEW(widget), attach->window_id);
+		attach->found = 1;
 		return;
 	}
 	if (GTK_IS_CONTAINER(widget)) {
@@ -88,22 +112,22 @@ static void walk_widget(GtkWidget *widget, gpointer data) {
 }
 
 static gboolean attach_tick(gpointer data) {
-	int *tries = data;
-	int found = 0;
+	Attach *attach = data;
 	GList *l;
 	GList *toplevels = gtk_window_list_toplevels();
 	for (l = toplevels; l != NULL; l = l->next) {
-		walk_widget(GTK_WIDGET(l->data), &found);
+		walk_widget(GTK_WIDGET(l->data), attach);
 	}
 	g_list_free(toplevels);
-	if (found || ++(*tries) > 200) {
-		g_free(tries);
+	if (attach->found || ++attach->tries > 200) {
+		g_free(attach);
 		return G_SOURCE_REMOVE;
 	}
 	return G_SOURCE_CONTINUE;
 }
 
-void vantage_enable_webkit_popouts(void) {
-	int *tries = g_new0(int, 1);
-	gdk_threads_add_timeout(50, attach_tick, tries);
+void vantage_enable_webkit_popouts(unsigned int window_id) {
+	Attach *attach = g_new0(Attach, 1);
+	attach->window_id = window_id;
+	gdk_threads_add_timeout(50, attach_tick, attach);
 }

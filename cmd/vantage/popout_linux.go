@@ -8,8 +8,8 @@ package main
 */
 import "C"
 
-func enableWebkitPopouts() {
-	C.vantage_enable_webkit_popouts()
+func enableWebkitPopouts(windowID uint) {
+	C.vantage_enable_webkit_popouts(C.uint(windowID))
 }
 
 func (d *Desktop) PopoutSupported() bool {

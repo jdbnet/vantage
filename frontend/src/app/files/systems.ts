@@ -23,6 +23,12 @@ export function mkdirOn(sys: FileSystemRef, path: string) {
   return api.sftpMkdir(sys.connId, path);
 }
 
+export function uploadOn(sys: FileSystemRef, folder: string, file: File, progress: (loaded: number, total: number) => void) {
+  if (sys.kind === 'local') return api.localUpload(folder, file, progress);
+  if (sys.kind === 'remote') return api.remoteUpload(sys.connId, folder, file, progress);
+  return api.sftpUpload(sys.connId, folder, file, progress);
+}
+
 export function renameOn(sys: FileSystemRef, from: string, to: string) {
   if (sys.kind === 'local') return api.localRename(from, to);
   if (sys.kind === 'remote') return api.remoteRename(sys.connId, from, to);

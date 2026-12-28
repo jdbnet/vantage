@@ -42,6 +42,7 @@ import { errorMessage, toastError } from '../ui/errors';
 import { GuacSession } from './guac-session';
 import { SessionState, type SessionHost } from './session-host';
 import { SshSession } from './ssh-session';
+import { acceptFiles, hasFiles } from '../files/upload';
 
 /** One tab's live session: a terminal or a remote display, plus its file panel. */
 @Component({
@@ -437,13 +438,9 @@ export class SessionView implements SessionHandle {
     }
   }
 
-  private acceptsFiles(event: DragEvent): boolean {
-    return Boolean(event.dataTransfer?.types.includes('Files'));
-  }
-
   protected dragOver(event: DragEvent): void {
-    if (!this.acceptsFiles(event)) return;
-    event.preventDefault();
+    if (!hasFiles(event)) return;
+    acceptFiles(event);
     if (this.tab().protocol === 'rdp' && !this.tab().ephemeral) this.dragging.set(true);
   }
 
@@ -453,9 +450,9 @@ export class SessionView implements SessionHandle {
   }
 
   protected drop(event: DragEvent): void {
-    if (!this.acceptsFiles(event)) return;
+    if (!hasFiles(event)) return;
     // Without this the browser would navigate away and drop every session.
-    event.preventDefault();
+    acceptFiles(event);
     this.dragging.set(false);
     this.sendFiles(Array.from(event.dataTransfer?.files ?? []));
   }
