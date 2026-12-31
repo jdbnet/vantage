@@ -21,10 +21,6 @@ import (
 
 const transferKeep = 3 * time.Minute
 
-// transferGate, when set, is waited on once at the start of a job.
-// Tests use it to prove a job outlives the POST and stops on cancel.
-var transferGate <-chan struct{}
-
 type fileEnd struct {
 	System string `json:"system"`
 	ConnID string `json:"conn_id"`
@@ -62,6 +58,9 @@ type heldFS struct {
 type transferBook struct {
 	mu   sync.Mutex
 	jobs map[string]*transferJob
+	// gate, when set, is waited on once at the start of each job. Tests set it
+	// before any job starts, to prove a job outlives the POST and stops on cancel.
+	gate <-chan struct{}
 }
 
 func newTransferBook() *transferBook {
@@ -345,7 +344,7 @@ func (j *transferJob) run(s *Server) {
 }
 
 func (j *transferJob) copyAll(s *Server) error {
-	if err := j.waitGate(); err != nil {
+	if err := j.waitGate(s.transfers.gate); err != nil {
 		return err
 	}
 	if err := j.fillHome(s, &j.Dest, "dst"); err != nil {
@@ -493,12 +492,12 @@ func (s *Server) openFS(e fileEnd, dedicated bool) (explorer.Explorer, func(), e
 	}
 }
 
-func (j *transferJob) waitGate() error {
-	if transferGate == nil {
+func (j *transferJob) waitGate(gate <-chan struct{}) error {
+	if gate == nil {
 		return nil
 	}
 	select {
-	case <-transferGate:
+	case <-gate:
 		return nil
 	case <-j.ctx.Done():
 		return j.ctx.Err()

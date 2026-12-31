@@ -156,10 +156,6 @@ func TestTransferSkipAndRename(t *testing.T) {
 }
 
 func TestTransferCancelOutlivesPost(t *testing.T) {
-	gate := make(chan struct{})
-	transferGate = gate
-	t.Cleanup(func() { transferGate = nil })
-
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.txt")
 	dst := filepath.Join(dir, "out")
@@ -170,6 +166,8 @@ func TestTransferCancelOutlivesPost(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{transfers: newTransferBook()}
+	// Never opened, so the job stays running until it is cancelled.
+	s.transfers.gate = make(chan struct{})
 	payload, _ := json.Marshal(map[string]any{
 		"sources": []fileEnd{{System: "local", Path: src}},
 		"dest":    fileEnd{System: "local", Path: dst},
