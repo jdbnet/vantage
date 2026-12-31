@@ -95,6 +95,13 @@ export type HostKeyChallenge = {
   status: string;
 };
 
+export type Tunnel = {
+  id: string;
+  host: string;
+  remote_port: number;
+  local_port: number;
+};
+
 export type RemoteRow = {
   id: string;
   label: string;
@@ -684,6 +691,32 @@ export const api = {
       body: JSON.stringify(body),
     });
     await handle(res);
+  },
+
+  async listTunnels(connId: string): Promise<Tunnel[]> {
+    const res = await apiFetch(`/api/tunnels/${connId}`, { credentials: "include" });
+    const data = await handle<{ items: Tunnel[] }>(res);
+    return data.items ?? [];
+  },
+
+  async openTunnel(connId: string, host: string, port: number): Promise<{ tunnel: Tunnel; listening: boolean }> {
+    const res = await apiFetch(`/api/tunnels/${connId}`, {
+      method: "POST",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify({ host, port }),
+    });
+    return handle<{ tunnel: Tunnel; listening: boolean }>(res);
+  },
+
+  async closeTunnel(connId: string, id: string): Promise<void> {
+    const res = await apiFetch(`/api/tunnels/${connId}/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) {
+      throw new Error(await errorText(res));
+    }
   },
 
   async sftpList(connId: string, path: string): Promise<{ path: string; entries: SftpEntry[] }> {

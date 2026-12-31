@@ -139,6 +139,11 @@ func New(d Deps) *Server {
 	mux.HandleFunc("/ws/terminal", s.handleTerminalWS)
 	mux.HandleFunc("/ws/guac", s.handleGuacWS)
 
+	// An empty scope keeps tunnels to the signed-in operator, not API keys.
+	mux.HandleFunc("GET /api/tunnels/{cid}", s.auth("", s.handleListTunnels))
+	mux.HandleFunc("POST /api/tunnels/{cid}", s.auth("", s.handleOpenTunnel))
+	mux.HandleFunc("DELETE /api/tunnels/{cid}/{id}", s.auth("", s.handleCloseTunnel))
+
 	mux.HandleFunc("POST /api/sftp/{cid}/list", s.auth("sftp:manage", s.handleSftpList))
 	mux.HandleFunc("POST /api/sftp/{cid}/mkdir", s.auth("sftp:manage", s.handleSftpMkdir))
 	mux.HandleFunc("POST /api/sftp/{cid}/remove", s.auth("sftp:manage", s.handleSftpRemove))

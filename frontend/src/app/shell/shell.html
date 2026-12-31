@@ -62,6 +62,12 @@
         <ng-icon name="lucideChevronDown" class="hidden md:inline" />
       </button>
 
+      @if (workspace.view() === 'sessions' && workspace.tunnelTab(); as tabId) {
+        <button hlmBtn size="sm" variant="ghost" aria-label="Tunnels" (click)="workspace.openDialog({ type: 'tunnels', tabId })">
+          <ng-icon name="lucideArrowLeftRight" /> <span class="hidden md:inline">Tunnels</span>
+        </button>
+      }
+
       @if (workspace.view() === 'sessions' && workspace.filesPanelLabel(); as label) {
         <button
           hlmBtn

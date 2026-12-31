@@ -33,7 +33,8 @@ export type DialogRequest =
   | { type: 'snippet'; snippet?: SnippetRow }
   | { type: 'settings' }
   | { type: 'api-keys' }
-  | { type: 'audit' };
+  | { type: 'audit' }
+  | { type: 'tunnels'; tabId: string };
 
 export type OpenDialog = DialogRequest & { key: number };
 
@@ -85,6 +86,13 @@ export class WorkspaceStore {
     if (!tab) return null;
     if (tab.protocol === 'ssh') return 'SFTP';
     return tab.protocol === 'rdp' && !tab.ephemeral ? 'Shared files' : null;
+  });
+
+  /** The tab tunnels can be added to: a connected SSH session in the desktop app. */
+  readonly tunnelTab = computed(() => {
+    const tab = this.activeTab();
+    if (!this.app.desktop() || tab?.protocol !== 'ssh') return null;
+    return this.connections()[tab.id] ? tab.id : null;
   });
 
   constructor() {

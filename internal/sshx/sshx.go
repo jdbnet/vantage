@@ -36,11 +36,16 @@ type Session struct {
 	mu      sync.Mutex
 	AuditID int64
 	Started time.Time
+	tunnels []*tunnel
 }
 
 func (s *Session) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, t := range s.tunnels {
+		t.close()
+	}
+	s.tunnels = nil
 	if s.SFTP != nil {
 		_ = s.SFTP.Close()
 		s.SFTP = nil

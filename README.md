@@ -59,6 +59,7 @@ Click any screenshot to see it full size. All data shown is made up.
 - **Two-way sync**: Replicate folders, hosts, tags, identities, remotes, snippets and known hosts between machines via vantaged
 - **Identities and snippets**: Reuse credentials and saved commands across hosts
 - **Quick connect and command palette**: Open a one-off session without saving a host, or press Ctrl+Shift+K (Cmd+K on macOS) to jump to hosts and actions
+- **SSH tunnels** (desktop app): Forward a random local port to a port on the server, or one it can reach
 - **Jump hosts, tags and folders**: Reach machines behind a bastion and keep a long list organised
 - **Connection history, API keys, import and export**: See recent sessions, issue scoped keys, and move an inventory as a file
 - **Shared files over RDP**: A shared folder is mapped as a drive in RDP sessions

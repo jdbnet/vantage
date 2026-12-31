@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideArrowLeftRight,
   lucideChevronDown,
   lucideColumns2,
   lucideMaximize,
@@ -66,6 +67,7 @@ import { Sidebar } from './sidebar';
   ],
   providers: [
     provideIcons({
+      lucideArrowLeftRight,
       lucideChevronDown,
       lucideColumns2,
       lucideMaximize,

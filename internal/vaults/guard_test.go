@@ -17,6 +17,9 @@ func TestLoopbackGuard(t *testing.T) {
 		{"POST", "127.0.0.1:7688", "http://wails.localhost", 200},
 		{"POST", "127.0.0.1:7688", "https://example.com", 403},
 		{"POST", "127.0.0.1:7688", "null", 403},
+		{"POST", "127.0.0.1:7688", "http://127.0.0.1:7688", 200},
+		{"POST", "127.0.0.1:7688", "http://127.0.0.1:54321", 403},
+		{"POST", "127.0.0.1:7688", "http://localhost:3000", 403},
 		{"GET", "rebound.example:7688", "", 403},
 		{"GET", "localhost:7688", "https://example.com", 200},
 	}

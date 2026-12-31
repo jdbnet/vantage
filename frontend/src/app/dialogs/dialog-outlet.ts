@@ -7,6 +7,7 @@ import { IdentitiesDialog, IdentityDialog } from './identity-dialogs';
 import { QuickDialog } from './quick-dialog';
 import { SettingsDialog } from './settings/settings-dialog';
 import { SnippetDialog, SnippetsDialog } from './snippet-dialogs';
+import { TunnelsDialog } from './tunnels-dialog';
 
 @Component({
   selector: 'app-dialog-outlet',
@@ -20,6 +21,7 @@ import { SnippetDialog, SnippetsDialog } from './snippet-dialogs';
     SettingsDialog,
     SnippetDialog,
     SnippetsDialog,
+    TunnelsDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -48,6 +50,9 @@ import { SnippetDialog, SnippetsDialog } from './snippet-dialogs';
         }
         @case ('api-keys') {
           <app-api-keys-dialog (closed)="workspace.closeDialog(dialog.key)" />
+        }
+        @case ('tunnels') {
+          <app-tunnels-dialog [tabId]="dialog.tabId" (closed)="workspace.closeDialog(dialog.key)" />
         }
         @case ('audit') {
           <app-audit-dialog (closed)="workspace.closeDialog(dialog.key)" />

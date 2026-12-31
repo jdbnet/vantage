@@ -47,6 +47,10 @@ export async function desktopWriteClipboard(text: string): Promise<void> {
   await callDesktop("WriteClipboard", text);
 }
 
+export async function desktopOpenTunnel(port: number): Promise<void> {
+  await callDesktop("OpenTunnel", port);
+}
+
 export async function desktopToggleFullscreen(): Promise<boolean> {
   return (await callDesktop("ToggleFullscreen")) === true;
 }
