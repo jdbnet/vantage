@@ -151,6 +151,7 @@ func New(d Deps) *Server {
 	mux.HandleFunc("GET /api/ai/settings", s.aiRoute(s.handleGetAISettings))
 	mux.HandleFunc("PUT /api/ai/settings", s.aiRoute(s.handlePutAISettings))
 	mux.HandleFunc("POST /api/ai/test", s.aiRoute(s.handleTestAI))
+	mux.HandleFunc("POST /api/ai/models", s.aiRoute(s.handleAIModels))
 	mux.HandleFunc("GET /api/ai/activity", s.aiRoute(s.handleAIActivity))
 	mux.HandleFunc("/ws/ai", s.handleAIWS)
 

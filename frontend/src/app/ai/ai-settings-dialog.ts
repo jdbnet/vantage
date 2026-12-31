@@ -1,17 +1,15 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, output, signal } from '@angular/core';
-import { toast } from '@spartan-ng/brain/sonner';
+import { ChangeDetectionStrategy, Component, OnInit, inject, output, signal } from '@angular/core';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { api, type AiSettings } from '../core/api';
+import type { AiSettings } from '../core/api';
 import { errorMessage } from '../ui/errors';
 import { AiConfig } from './ai-config';
 
 @Component({
   selector: 'app-ai-settings-dialog',
-  imports: [HlmButtonImports, HlmDialogImports, HlmFieldImports, HlmInputImports, HlmNativeSelectImports],
+  imports: [HlmButtonImports, HlmDialogImports, HlmFieldImports, HlmInputImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <hlm-dialog state="open" (closed)="closed.emit()">
@@ -27,43 +25,19 @@ import { AiConfig } from './ai-config';
         @if (settings(); as s) {
           <form class="grid gap-4" (submit)="save($event)">
             <div hlmField>
-              <label hlmFieldLabel for="ai-provider">AI</label>
-              <hlm-native-select selectId="ai-provider" class="w-full" [value]="provider()" (valueChange)="choose($any($event))">
-                @for (p of s.providers; track p.id) {
-                  <option [value]="p.id" [selected]="p.id === provider()" [disabled]="!p.available">{{ p.name }}{{ p.available ? '' : ' (not installed)' }}</option>
-                }
-              </hlm-native-select>
+              <label hlmFieldLabel for="ai-url">Endpoint URL, for an OpenAI-compatible server</label>
+              <input hlmInput id="ai-url" class="font-mono" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080/v1" [value]="baseUrl()" (input)="baseUrl.set($any($event.target).value)" />
             </div>
-
-            @if (provider() === 'openai') {
-              <div hlmField>
-                <label hlmFieldLabel for="ai-url">Endpoint URL</label>
-                <input hlmInput id="ai-url" class="font-mono" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080/v1" [value]="baseUrl()" (input)="baseUrl.set($any($event.target).value)" />
-              </div>
-              <div hlmField>
-                <label hlmFieldLabel for="ai-key">API key, if it needs one</label>
-                <input hlmInput id="ai-key" type="password" autocomplete="off" [placeholder]="s.has_key ? 'Saved. Type to replace it' : ''" [value]="key()" (input)="key.set($any($event.target).value)" />
-              </div>
-            }
-
             <div hlmField>
-              <label hlmFieldLabel for="ai-model">Model{{ provider() === 'openai' ? '' : ', or leave empty for its default' }}</label>
-              <input hlmInput id="ai-model" class="font-mono" autocomplete="off" spellcheck="false" list="ai-models" [value]="model()" (input)="model.set($any($event.target).value)" />
-              <datalist id="ai-models">
-                @for (m of models(); track m) {
-                  <option [value]="m"></option>
-                }
-              </datalist>
+              <label hlmFieldLabel for="ai-key">API key, if it needs one</label>
+              <input hlmInput id="ai-key" type="password" autocomplete="off" [placeholder]="s.has_key ? 'Saved. Type to replace it' : ''" [value]="key()" (input)="key.set($any($event.target).value)" />
             </div>
 
             @if (error()) {
               <p class="text-destructive text-sm" role="alert">{{ error() }}</p>
             }
             <hlm-dialog-footer>
-              <button hlmBtn type="button" variant="outline" [disabled]="!!busy()" (click)="test()">
-                {{ busy() === 'test' ? 'Testing…' : 'Test connection' }}
-              </button>
-              <button hlmBtn type="submit" [disabled]="!!busy()">{{ busy() === 'save' ? 'Saving…' : 'Save' }}</button>
+              <button hlmBtn type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save' }}</button>
             </hlm-dialog-footer>
           </form>
         } @else if (error()) {
@@ -79,59 +53,33 @@ export class AiSettingsDialog implements OnInit {
   private readonly config = inject(AiConfig);
 
   protected readonly settings = signal<AiSettings | null>(null);
-  protected readonly provider = signal('claude');
-  protected readonly model = signal('');
   protected readonly baseUrl = signal('');
   protected readonly key = signal('');
-  protected readonly busy = signal<'' | 'save' | 'test'>('');
+  protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly models = computed(() => this.settings()?.providers.find((p) => p.id === this.provider())?.models ?? []);
 
   async ngOnInit(): Promise<void> {
     try {
       const s = await this.config.load();
       this.settings.set(s);
       this.baseUrl.set(s.base_url);
-      this.choose(s.provider);
     } catch (e) {
       this.error.set(errorMessage(e, 'Could not load the assistant settings'));
     }
   }
 
-  protected choose(provider: string): void {
-    this.provider.set(provider);
-    this.model.set(this.settings()?.models[provider] ?? '');
-    this.error.set('');
-  }
-
-  private body() {
-    return { provider: this.provider(), model: this.model(), base_url: this.baseUrl(), api_key: this.key() || undefined };
-  }
-
-  protected async test(): Promise<void> {
-    this.busy.set('test');
-    this.error.set('');
-    try {
-      await api.testAi(this.body());
-      toast.success('The assistant answered and can use tools');
-    } catch (e) {
-      this.error.set(errorMessage(e, 'The test failed'));
-    } finally {
-      this.busy.set('');
-    }
-  }
-
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    this.busy.set('save');
+    this.busy.set(true);
     this.error.set('');
     try {
-      await this.config.save(this.body());
+      await this.config.save({ ...this.config.input(), base_url: this.baseUrl(), api_key: this.key() || undefined });
+      this.config.forget('openai');
       this.closed.emit();
     } catch (e) {
       this.error.set(errorMessage(e, 'Could not save the settings'));
     } finally {
-      this.busy.set('');
+      this.busy.set(false);
     }
   }
 }

@@ -33,12 +33,11 @@ var providerNames = map[string]string{
 	"openai": "OpenAI-compatible endpoint",
 }
 
-// ProviderInfo is what the settings screen shows.
+// ProviderInfo is what the model picker shows.
 type ProviderInfo struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Available bool     `json:"available"`
-	Models    []string `json:"models"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Available bool   `json:"available"`
 }
 
 // Providers lists the assistants and whether each can be used on this machine.
@@ -48,9 +47,9 @@ func Providers() []ProviderInfo {
 	// Grok Build's Unix launcher is all this has been checked against.
 	grokOK := grok == nil && runtime.GOOS != "windows"
 	return []ProviderInfo{
-		{ID: "claude", Name: providerNames["claude"], Available: claude == nil, Models: []string{"opus", "sonnet", "haiku"}},
-		{ID: "grok", Name: providerNames["grok"], Available: grokOK, Models: []string{"default", "composer-2.5", "grok-4.7"}},
-		{ID: "openai", Name: providerNames["openai"], Available: true, Models: []string{}},
+		{ID: "claude", Name: providerNames["claude"], Available: claude == nil},
+		{ID: "grok", Name: providerNames["grok"], Available: grokOK},
+		{ID: "openai", Name: providerNames["openai"], Available: true},
 	}
 }
 
@@ -74,14 +73,14 @@ func findCommand(name string) (string, error) {
 
 // NewProvider builds the chosen assistant.
 func NewProvider(set Settings, store *Store) (Provider, error) {
-	model := set.Models[set.Provider]
+	model, effort, options := set.Models[set.Provider], set.Efforts[set.Provider], set.Options[set.Provider]
 	switch set.Provider {
 	case "claude":
 		bin, err := findCommand("claude")
 		if err != nil {
 			return nil, err
 		}
-		return claude{bin: bin, model: model}, nil
+		return claude{bin: bin, model: model, effort: effort, fast: options["fast"] == "true"}, nil
 	case "grok":
 		if runtime.GOOS == "windows" {
 			return nil, errors.New("Grok is not supported on Windows yet")
@@ -90,16 +89,16 @@ func NewProvider(set Settings, store *Store) (Provider, error) {
 		if err != nil {
 			return nil, err
 		}
-		return grok{bin: bin, model: model}, nil
+		return grok{bin: bin, model: model, effort: effort, options: options}, nil
 	case "openai":
 		if set.BaseURL == "" || model == "" {
-			return nil, errors.New("set the endpoint URL and model in the assistant settings")
+			return nil, errors.New("set the endpoint URL and choose a model first")
 		}
 		key, err := store.Key(set)
 		if err != nil {
 			return nil, err
 		}
-		return openAI{base: set.BaseURL, model: model, key: key}, nil
+		return openAI{base: set.BaseURL, model: model, key: key, effort: effort}, nil
 	}
 	return nil, errors.New("unknown AI provider")
 }

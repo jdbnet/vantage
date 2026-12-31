@@ -30,6 +30,8 @@ func (s *Server) aiSettingsView(set ai.Settings) map[string]any {
 	return map[string]any{
 		"provider":  set.Provider,
 		"models":    set.Models,
+		"efforts":   set.Efforts,
+		"options":   set.Options,
 		"base_url":  set.BaseURL,
 		"has_key":   set.APIKey != "",
 		"providers": ai.Providers(),
@@ -69,6 +71,21 @@ func (s *Server) handlePutAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.aiSettingsView(set))
+}
+
+// handleAIModels takes unsaved settings, as the test does, so a saved key is
+// only ever sent to the server it was saved for.
+func (s *Server) handleAIModels(w http.ResponseWriter, r *http.Request) {
+	set, ok := s.aiSettingsFrom(w, r)
+	if !ok {
+		return
+	}
+	models, err := ai.Models(r.Context(), set, s.ai)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, ai.Redact(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": models})
 }
 
 func (s *Server) handleTestAI(w http.ResponseWriter, r *http.Request) {

@@ -20,8 +20,11 @@ import (
 type Settings struct {
 	Provider string            `json:"provider"`
 	Models   map[string]string `json:"models"`
-	BaseURL  string            `json:"base_url"`
-	APIKey   string            `json:"api_key,omitempty"`
+	// Efforts and Options hold what was chosen with each provider's model.
+	Efforts map[string]string            `json:"efforts"`
+	Options map[string]map[string]string `json:"options"`
+	BaseURL string                       `json:"base_url"`
+	APIKey  string                       `json:"api_key,omitempty"`
 }
 
 // Record is one line of the activity log.
@@ -68,7 +71,7 @@ func (s *Store) Settings() (Settings, error) {
 }
 
 func (s *Store) settings() (Settings, error) {
-	out := Settings{Provider: "claude", Models: map[string]string{}}
+	out := Settings{Provider: "claude", Models: map[string]string{}, Efforts: map[string]string{}, Options: map[string]map[string]string{}}
 	b, err := os.ReadFile(filepath.Join(s.dir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
@@ -81,6 +84,12 @@ func (s *Store) settings() (Settings, error) {
 	}
 	if out.Models == nil {
 		out.Models = map[string]string{}
+	}
+	if out.Efforts == nil {
+		out.Efforts = map[string]string{}
+	}
+	if out.Options == nil {
+		out.Options = map[string]map[string]string{}
 	}
 	return out, nil
 }
@@ -99,10 +108,12 @@ func (s *Store) Key(set Settings) (string, error) {
 
 // SettingsUpdate is what the UI sends. A nil APIKey keeps the stored one.
 type SettingsUpdate struct {
-	Provider string  `json:"provider"`
-	Model    string  `json:"model"`
-	BaseURL  string  `json:"base_url"`
-	APIKey   *string `json:"api_key"`
+	Provider string            `json:"provider"`
+	Model    string            `json:"model"`
+	Effort   string            `json:"effort"`
+	Options  map[string]string `json:"options"`
+	BaseURL  string            `json:"base_url"`
+	APIKey   *string           `json:"api_key"`
 }
 
 // Merge applies an update without saving it. A stored key is only kept for the
@@ -129,8 +140,22 @@ func (s *Store) Merge(u SettingsUpdate) (Settings, error) {
 	if model != "" && !modelName.MatchString(model) {
 		return set, errors.New("invalid model name")
 	}
+	effort := strings.TrimSpace(u.Effort)
+	if effort != "" && !effortName.MatchString(effort) {
+		return set, errors.New("invalid reasoning level")
+	}
+	if len(u.Options) > 8 {
+		return set, errors.New("too many model options")
+	}
+	for k, v := range u.Options {
+		if !optionName.MatchString(k) || !optionValue.MatchString(v) {
+			return set, errors.New("invalid model option")
+		}
+	}
 	set.Provider, set.BaseURL = u.Provider, base
 	set.Models[u.Provider] = model
+	set.Efforts[u.Provider] = effort
+	set.Options[u.Provider] = u.Options
 	if u.APIKey != nil {
 		set.APIKey = ""
 		if *u.APIKey != "" {
@@ -150,6 +175,13 @@ func (s *Store) Merge(u SettingsUpdate) (Settings, error) {
 
 // modelName keeps a model from being read as a command line option.
 var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@\[\]=,-]{0,127}$`)
+
+// These keep a setting from adding others to the command line.
+var (
+	effortName  = regexp.MustCompile(`^[a-z]{1,16}$`)
+	optionName  = regexp.MustCompile(`^[a-z][A-Za-z0-9_]{0,31}$`)
+	optionValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
+)
 
 func origin(raw string) string {
 	u, err := url.Parse(raw)

@@ -14,7 +14,7 @@ import (
 
 // openAI talks to any server with an OpenAI-compatible chat completions API,
 // such as a local model. Vantage runs the tool loop itself.
-type openAI struct{ base, model, key string }
+type openAI struct{ base, model, key, effort string }
 
 const maxSteps = 25
 
@@ -106,6 +106,9 @@ func toolDefinitions() []map[string]any {
 func (p openAI) complete(ctx context.Context, messages []chatMessage, withTools bool, emit func(string)) (chatMessage, error) {
 	out := chatMessage{Role: "assistant"}
 	body := map[string]any{"model": p.model, "messages": messages, "stream": true}
+	if p.effort != "" {
+		body["reasoning_effort"] = p.effort
+	}
 	if withTools {
 		body["tools"] = toolDefinitions()
 	}

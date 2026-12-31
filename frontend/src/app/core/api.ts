@@ -98,12 +98,34 @@ export type HostKeyChallenge = {
 export type AiSettings = {
   provider: string;
   models: Record<string, string>;
+  efforts: Record<string, string>;
+  options: Record<string, Record<string, string> | null>;
   base_url: string;
   has_key: boolean;
-  providers: { id: string; name: string; available: boolean; models: string[] }[];
+  providers: { id: string; name: string; available: boolean }[];
 };
 
-export type AiSettingsInput = { provider: string; model: string; base_url: string; api_key?: string };
+export type AiSettingsInput = {
+  provider: string;
+  model: string;
+  effort: string;
+  options: Record<string, string>;
+  base_url: string;
+  api_key?: string;
+};
+
+type AiChoice = { id: string; name: string };
+
+/** What an assistant says it can run. An empty id leaves the choice to it. */
+export type AiModel = {
+  id: string;
+  name: string;
+  description?: string;
+  older?: boolean;
+  efforts: AiChoice[];
+  default_effort?: string;
+  options: { id: string; name: string; values: AiChoice[]; default: string }[];
+};
 
 export type AiRecord = {
   time: string;
@@ -725,6 +747,16 @@ export const api = {
       body: JSON.stringify(body),
     });
     return handle<AiSettings>(res);
+  },
+
+  async aiModels(body: AiSettingsInput): Promise<AiModel[]> {
+    const res = await apiFetch("/api/ai/models", {
+      method: "POST",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    });
+    return (await handle<{ models: AiModel[] }>(res)).models;
   },
 
   async testAi(body: AiSettingsInput): Promise<void> {

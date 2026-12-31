@@ -12,7 +12,15 @@ import (
 
 // claude runs Claude Code with all of its own tools, settings, skills and MCP
 // servers switched off, and ours switched on.
-type claude struct{ bin, model string }
+type claude struct {
+	bin, model, effort string
+	fast               bool
+}
+
+func claudeEnv() []string {
+	return cleanEnv([]string{"HOME", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "AWS_PROFILE", "AWS_REGION"},
+		"MCP_TOOL_TIMEOUT=86400000")
+}
 
 const mcpPrefix = "mcp__vantage__"
 
@@ -30,6 +38,12 @@ func (p claude) Run(ctx context.Context, req Request, emit func(string)) error {
 	}
 	if p.model != "" {
 		args = append(args, "--model", p.model)
+	}
+	if p.effort != "" {
+		args = append(args, "--effort", p.effort)
+	}
+	if p.fast {
+		args = append(args, "--settings", `{"fastMode":true}`)
 	}
 	if req.Tools != nil {
 		srv, err := serveMCP(req.Tools)
@@ -56,8 +70,7 @@ func (p claude) Run(ctx context.Context, req Request, emit func(string)) error {
 	cmd := exec.CommandContext(ctx, p.bin, args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(req.Prompt)
-	cmd.Env = cleanEnv([]string{"HOME", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "AWS_PROFILE", "AWS_REGION"},
-		"MCP_TOOL_TIMEOUT=86400000")
+	cmd.Env = claudeEnv()
 
 	written := false
 	return runCLI(ctx, cmd, cancel, func(b []byte) error {
