@@ -34,7 +34,9 @@ export type DialogRequest =
   | { type: 'settings' }
   | { type: 'api-keys' }
   | { type: 'audit' }
-  | { type: 'tunnels'; tabId: string };
+  | { type: 'tunnels'; tabId: string }
+  | { type: 'ai-settings' }
+  | { type: 'ai-activity' };
 
 export type OpenDialog = DialogRequest & { key: number };
 
@@ -58,6 +60,9 @@ export class WorkspaceStore {
 
   readonly view = signal<'home' | 'sessions' | 'files'>('sessions');
   readonly filesPanelOpen = signal(false);
+  readonly aiPanelOpen = signal(false);
+  /** Tabs whose assistant is waiting for an approval. */
+  readonly aiWaiting = signal<Record<string, boolean>>({});
   readonly paletteOpen = signal(false);
   readonly dialogs = signal<OpenDialog[]>([]);
 
@@ -87,6 +92,17 @@ export class WorkspaceStore {
     if (tab.protocol === 'ssh') return 'SFTP';
     return tab.protocol === 'rdp' && !tab.ephemeral ? 'Shared files' : null;
   });
+
+  /** The side panels share one place, so opening one closes the other. */
+  toggleFilesPanel(): void {
+    this.filesPanelOpen.update((open) => !open);
+    if (this.filesPanelOpen()) this.aiPanelOpen.set(false);
+  }
+
+  toggleAiPanel(): void {
+    this.aiPanelOpen.update((open) => !open);
+    if (this.aiPanelOpen()) this.filesPanelOpen.set(false);
+  }
 
   /** The tab tunnels can be added to: a connected SSH session in the desktop app. */
   readonly tunnelTab = computed(() => {
@@ -291,6 +307,8 @@ export class WorkspaceStore {
     this.broadcast.set(false);
     this.view.set('sessions');
     this.filesPanelOpen.set(false);
+    this.aiPanelOpen.set(false);
+    this.aiWaiting.set({});
     this.paletteOpen.set(false);
     this.dialogs.set([]);
   }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/jdbnet/vantage/internal/ai"
 	"github.com/jdbnet/vantage/internal/auth"
 	"github.com/jdbnet/vantage/internal/cryptox"
 	"github.com/jdbnet/vantage/internal/explorer"
@@ -61,6 +62,8 @@ type Server struct {
 	closeOnce sync.Once
 	logins    loginLimiter
 	setupMu   sync.Mutex
+	ai        *ai.Store
+	chats     sync.Map
 }
 
 func New(d Deps) *Server {
@@ -72,6 +75,7 @@ func New(d Deps) *Server {
 			Subprotocols:    []string{"guacamole"},
 		},
 		transfers: newTransferBook(),
+		ai:        ai.NewStore(d.DataDir, d.Box),
 	}
 	s.upgr.CheckOrigin = s.checkOrigin
 	s.remotes = newRemotePool(s)
@@ -143,6 +147,12 @@ func New(d Deps) *Server {
 	mux.HandleFunc("GET /api/tunnels/{cid}", s.auth("", s.handleListTunnels))
 	mux.HandleFunc("POST /api/tunnels/{cid}", s.auth("", s.handleOpenTunnel))
 	mux.HandleFunc("DELETE /api/tunnels/{cid}/{id}", s.auth("", s.handleCloseTunnel))
+
+	mux.HandleFunc("GET /api/ai/settings", s.aiRoute(s.handleGetAISettings))
+	mux.HandleFunc("PUT /api/ai/settings", s.aiRoute(s.handlePutAISettings))
+	mux.HandleFunc("POST /api/ai/test", s.aiRoute(s.handleTestAI))
+	mux.HandleFunc("GET /api/ai/activity", s.aiRoute(s.handleAIActivity))
+	mux.HandleFunc("/ws/ai", s.handleAIWS)
 
 	mux.HandleFunc("POST /api/sftp/{cid}/list", s.auth("sftp:manage", s.handleSftpList))
 	mux.HandleFunc("POST /api/sftp/{cid}/mkdir", s.auth("sftp:manage", s.handleSftpMkdir))
@@ -242,6 +252,7 @@ func (s *Server) Close() {
 	}
 	s.closeOnce.Do(func() {
 		s.MarkClosing()
+		s.closeChats()
 		if s.transfers != nil {
 			s.transfers.cancelAll()
 		}
@@ -962,6 +973,9 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, 500, err.Error())
 		return
+	}
+	if s.ai != nil {
+		_ = s.ai.DeleteHistory(r.PathValue("id"))
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

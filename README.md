@@ -60,6 +60,7 @@ Click any screenshot to see it full size. All data shown is made up.
 - **Identities and snippets**: Reuse credentials and saved commands across hosts
 - **Quick connect and command palette**: Open a one-off session without saving a host, or press Ctrl+Shift+K (Cmd+K on macOS) to jump to hosts and actions
 - **SSH tunnels** (desktop app): Forward a random local port to a port on the server, or one it can reach
+- **AI assistant** (desktop app): Chat beside an SSH session to diagnose, fix and set up the server, using Claude Code, Grok or Cursor, or any OpenAI-compatible endpoint including local models. It asks before running anything, and destructive commands always ask, even in YOLO mode. What the assistant reads on the server is sent to the model you choose
 - **Jump hosts, tags and folders**: Reach machines behind a bastion and keep a long list organised
 - **Connection history, API keys, import and export**: See recent sessions, issue scoped keys, and move an inventory as a file
 - **Shared files over RDP**: A shared folder is mapped as a drive in RDP sessions

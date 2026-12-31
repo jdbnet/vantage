@@ -47,7 +47,8 @@
       "@spartan-ng/helm/sidebar": ["./src/spartan/sidebar/src/index.ts"],
       "@spartan-ng/helm/popover": ["./src/spartan/popover/src/index.ts"],
       "@spartan-ng/helm/scroll-area": ["./src/spartan/scroll-area/src/index.ts"],
-      "@spartan-ng/helm/tabs": ["./src/spartan/tabs/src/index.ts"]
+      "@spartan-ng/helm/tabs": ["./src/spartan/tabs/src/index.ts"],
+      "@spartan-ng/helm/bubble": ["./src/spartan/bubble/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { AiActivityDialog } from '../ai/ai-activity-dialog';
+import { AiSettingsDialog } from '../ai/ai-settings-dialog';
 import { WorkspaceStore } from '../state/workspace.store';
 import { ApiKeysDialog } from './api-keys-dialog';
 import { AuditDialog } from './audit-dialog';
@@ -12,6 +14,8 @@ import { TunnelsDialog } from './tunnels-dialog';
 @Component({
   selector: 'app-dialog-outlet',
   imports: [
+    AiActivityDialog,
+    AiSettingsDialog,
     ApiKeysDialog,
     AuditDialog,
     HostDialog,
@@ -53,6 +57,12 @@ import { TunnelsDialog } from './tunnels-dialog';
         }
         @case ('tunnels') {
           <app-tunnels-dialog [tabId]="dialog.tabId" (closed)="workspace.closeDialog(dialog.key)" />
+        }
+        @case ('ai-settings') {
+          <app-ai-settings-dialog (closed)="workspace.closeDialog(dialog.key)" />
+        }
+        @case ('ai-activity') {
+          <app-ai-activity-dialog (closed)="workspace.closeDialog(dialog.key)" />
         }
         @case ('audit') {
           <app-audit-dialog (closed)="workspace.closeDialog(dialog.key)" />

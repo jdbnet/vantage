@@ -95,6 +95,25 @@ export type HostKeyChallenge = {
   status: string;
 };
 
+export type AiSettings = {
+  provider: string;
+  models: Record<string, string>;
+  base_url: string;
+  has_key: boolean;
+  providers: { id: string; name: string; available: boolean; models: string[] }[];
+};
+
+export type AiSettingsInput = { provider: string; model: string; base_url: string; api_key?: string };
+
+export type AiRecord = {
+  time: string;
+  host: string;
+  provider: string;
+  detail: string;
+  approval: "you" | "auto" | "rejected";
+  exit?: number;
+};
+
 export type Tunnel = {
   id: string;
   host: string;
@@ -691,6 +710,37 @@ export const api = {
       body: JSON.stringify(body),
     });
     await handle(res);
+  },
+
+  async aiSettings(): Promise<AiSettings> {
+    const res = await apiFetch("/api/ai/settings", { credentials: "include" });
+    return handle<AiSettings>(res);
+  },
+
+  async saveAiSettings(body: AiSettingsInput): Promise<AiSettings> {
+    const res = await apiFetch("/api/ai/settings", {
+      method: "PUT",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    });
+    return handle<AiSettings>(res);
+  },
+
+  async testAi(body: AiSettingsInput): Promise<void> {
+    const res = await apiFetch("/api/ai/test", {
+      method: "POST",
+      credentials: "include",
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    });
+    await handle<{ ok: boolean }>(res);
+  },
+
+  async aiActivity(): Promise<AiRecord[]> {
+    const res = await apiFetch("/api/ai/activity", { credentials: "include" });
+    const data = await handle<{ items: AiRecord[] }>(res);
+    return data.items ?? [];
   },
 
   async listTunnels(connId: string): Promise<Tunnel[]> {

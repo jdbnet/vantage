@@ -26,6 +26,8 @@ import { toast } from '@spartan-ng/brain/sonner';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmInputImports } from '@spartan-ng/helm/input';
+import { AiPane } from '../ai/ai-pane';
+import { AiSession } from '../ai/ai-session';
 import { api, type HostProtocol } from '../core/api';
 import { desktopToggleFullscreen, desktopWindowIsFullscreen } from '../core/desktopBridge';
 import { saveBlobAsFile } from '../core/download';
@@ -47,7 +49,7 @@ import { acceptFiles, hasFiles } from '../files/upload';
 /** One tab's live session: a terminal or a remote display, plus its file panel. */
 @Component({
   selector: 'app-session-view',
-  imports: [HlmAlertImports, HlmButtonImports, HlmInputImports, NgIcon, SidePanel],
+  imports: [AiPane, HlmAlertImports, HlmButtonImports, HlmInputImports, NgIcon, SidePanel],
   providers: [
     provideIcons({
       lucideChevronDown,
@@ -192,6 +194,10 @@ import { acceptFiles, hasFiles } from '../files/upload';
       </div>
     </div>
 
+    @if (aiVisible()) {
+      <app-ai-pane [session]="ai" [connId]="state.connId()" [selection]="selection" (closed)="workspace.aiPanelOpen.set(false)" />
+    }
+
     @if (panelVisible()) {
       <app-side-panel
         [kind]="tab().protocol === 'ssh' ? 'sftp' : 'shared'"
@@ -219,6 +225,17 @@ export class SessionView implements SessionHandle {
   protected readonly state = new SessionState();
   private ssh: SshSession | null = null;
   private guac: GuacSession | null = null;
+
+  /** Lives with the tab, so the chat carries on while its pane is closed. */
+  protected readonly ai = new AiSession();
+  protected readonly selection = () => this.ssh?.selection() ?? '';
+  protected readonly aiVisible = computed(
+    () =>
+      this.workspace.aiPanelOpen() &&
+      this.tab().protocol === 'ssh' &&
+      !this.poppedOut() &&
+      this.workspace.activeTab()?.id === this.tab().id,
+  );
 
   protected readonly searchOpen = signal(false);
   protected readonly query = signal('');
@@ -270,6 +287,24 @@ export class SessionView implements SessionHandle {
     });
 
     effect(() => {
+      this.aiVisible();
+      untracked(() => this.refit(false));
+    });
+
+    // A closed pane must still drop its socket when the session ends.
+    effect(() => {
+      const connId = this.state.connId();
+      untracked(() => {
+        if (!connId) this.ai.connect(null);
+      });
+    });
+
+    effect(() => {
+      const waiting = this.ai.waiting();
+      untracked(() => this.workspace.aiWaiting.update((all) => ({ ...all, [this.tab().id]: waiting })));
+    });
+
+    effect(() => {
       this.app.settings();
       untracked(() => this.ssh?.applySettings());
     });
@@ -282,6 +317,7 @@ export class SessionView implements SessionHandle {
     inject(DestroyRef).onDestroy(() => {
       this.unbindDocument();
       window.removeEventListener('resize', this.onWindowResize);
+      this.ai.close();
       this.ssh?.destroy();
       this.guac?.destroy();
       this.homeMarker?.remove();

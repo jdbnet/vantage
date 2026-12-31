@@ -68,6 +68,24 @@
         </button>
       }
 
+      @if (workspace.view() === 'sessions' && app.desktop() && workspace.activeTab(); as tab) {
+        @if (tab.protocol === 'ssh') {
+          <button
+            hlmBtn
+            size="sm"
+            [variant]="workspace.aiPanelOpen() ? 'secondary' : 'ghost'"
+            [attr.aria-pressed]="workspace.aiPanelOpen()"
+            [attr.aria-label]="workspace.aiWaiting()[tab.id] ? 'Assistant, waiting for approval' : 'Assistant'"
+            (click)="workspace.toggleAiPanel()"
+          >
+            <ng-icon name="lucideSparkles" /> <span class="hidden md:inline">Assistant</span>
+            @if (workspace.aiWaiting()[tab.id]) {
+              <span class="bg-primary size-2 rounded-full" aria-hidden="true"></span>
+            }
+          </button>
+        }
+      }
+
       @if (workspace.view() === 'sessions' && workspace.filesPanelLabel(); as label) {
         <button
           hlmBtn
@@ -75,7 +93,7 @@
           [attr.aria-label]="label"
           [variant]="workspace.filesPanelOpen() ? 'secondary' : 'ghost'"
           [attr.aria-pressed]="workspace.filesPanelOpen()"
-          (click)="workspace.filesPanelOpen.set(!workspace.filesPanelOpen())"
+          (click)="workspace.toggleFilesPanel()"
         >
           <ng-icon name="lucidePanelRight" /> <span class="hidden md:inline">{{ label }}</span>
         </button>

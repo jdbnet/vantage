@@ -83,6 +83,10 @@ export class SshSession {
     }
   }
 
+  selection(): string {
+    return this.term?.getSelection() ?? '';
+  }
+
   find(query: string, direction: 'next' | 'prev'): void {
     if (!query) return;
     if (direction === 'next') this.search?.findNext(query);

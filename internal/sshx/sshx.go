@@ -68,6 +68,13 @@ func (s *Session) Close() {
 	s.Jumps = nil
 }
 
+// SSHClient is the session's connection, or nil once it has closed.
+func (s *Session) SSHClient() *ssh.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Client
+}
+
 func (s *Session) ResetSFTP() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
