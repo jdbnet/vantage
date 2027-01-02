@@ -25,10 +25,11 @@ import { WorkspaceStore } from '../state/workspace.store';
 
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
 
-function ago(value: string | null | undefined): string {
+function ago(value: string | null | undefined, now: number): string {
   const then = Date.parse(value ?? '');
   if (!then) return 'Never';
-  const seconds = Math.round((then - Date.now()) / 1000);
+  // A time just recorded can be slightly ahead of the last tick.
+  const seconds = Math.round(Math.min(then - now, 0) / 1000);
   const steps = [
     ['second', 60],
     ['minute', 60],
@@ -78,7 +79,8 @@ export class Home {
   protected readonly inventory = inject(InventoryStore);
   protected readonly workspace = inject(WorkspaceStore);
   protected readonly app = inject(AppStore);
-  protected readonly ago = ago;
+  /** Ticks so that relative times stay current. */
+  private readonly now = signal(Date.now());
 
   protected readonly filter = signal('');
   protected readonly audit = signal<ConnectionAuditRow[]>([]);
@@ -125,7 +127,7 @@ export class Home {
         hostId: a.host_id,
         label: a.host_label,
         detail: a.ended_at ? duration(a.duration_seconds) : 'Connected now',
-        when: ago(a.started_at),
+        when: this.ago(a.started_at),
       }));
     }
     return this.inventory.recentHosts().map((h) => ({
@@ -133,18 +135,26 @@ export class Home {
       hostId: h.id,
       label: h.label,
       detail: `${h.protocol.toUpperCase()} · ${h.hostname}`,
-      when: ago(h.last_connected_at),
+      when: this.ago(h.last_connected_at),
     }));
   });
 
   constructor() {
     this.inventory.watchAll(true);
-    inject(DestroyRef).onDestroy(() => this.inventory.watchAll(false));
+    const tick = window.setInterval(() => this.now.set(Date.now()), 5000);
+    inject(DestroyRef).onDestroy(() => {
+      window.clearInterval(tick);
+      this.inventory.watchAll(false);
+    });
     effect(() => {
-      this.workspace.tabs();
+      this.inventory.activity();
       if (!this.app.auditEnabled()) return;
       untracked(() => void this.loadAudit());
     });
+  }
+
+  protected ago(value: string | null | undefined): string {
+    return ago(value, this.now());
   }
 
   protected connect(hostId: string | null): void {

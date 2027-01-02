@@ -1194,7 +1194,12 @@ func (s *Server) handleInventoryHead(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"head": n})
+	activity, err := s.d.Store.ActivityMark()
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"head": n, "activity": activity})
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
