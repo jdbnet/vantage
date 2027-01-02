@@ -700,7 +700,7 @@ export const api = {
     await handle(res);
   },
 
-  async inventoryHead(): Promise<{ head: number }> {
+  async inventoryHead(): Promise<{ head: number; activity: string }> {
     const res = await apiFetch("/api/inventory/head", { credentials: "include" });
     return handle(res);
   },

@@ -82,6 +82,9 @@ export class InventoryStore {
   readonly sort = signal<HostSort>(readStorage(SORT_KEY) === 'last_connected' ? 'last_connected' : 'name');
   readonly pinnedIds = signal<string[]>(readIds(PINNED_KEY));
 
+  /** Changes when a connection starts or ends. */
+  readonly activity = signal('');
+
   readonly syncStatus = signal<SyncStatus | null>(null);
   private readonly reach = signal<Record<string, { up: boolean; viaJump: boolean; ms: number | null }>>({});
 
@@ -218,6 +221,7 @@ export class InventoryStore {
     this.pingSeq++;
     this.pingAbort?.abort();
     this.head = -1;
+    this.activity.set('');
     this.hosts.set([]);
     this.folders.set([]);
     this.identities.set([]);
@@ -235,7 +239,7 @@ export class InventoryStore {
     const seq = ++this.refreshSeq;
     try {
       // Read the head first, so a change made while loading is picked up next time.
-      const { head } = await api.inventoryHead();
+      const { head, activity } = await api.inventoryHead();
       const [identities, hosts, folders, tags, snippets] = await Promise.all([
         api.listIdentities(),
         api.listHosts(),
@@ -246,6 +250,7 @@ export class InventoryStore {
       ]);
       if (seq !== this.refreshSeq) return;
       this.head = head;
+      this.activity.set(activity);
       this.identities.set(identities ?? []);
       this.hosts.set(hosts ?? []);
       this.folders.set(folders ?? []);
@@ -258,7 +263,9 @@ export class InventoryStore {
       void this.ping();
       void this.pollSync();
     } catch (e) {
-      if (seq === this.refreshSeq) this.error.set(errorMessage(e, 'Failed to load data'));
+      if (seq !== this.refreshSeq) return;
+      this.head = -1; // so that the next poll tries again
+      this.error.set(errorMessage(e, 'Failed to load data'));
     } finally {
       if (seq === this.refreshSeq) this.loading.set(false);
     }
@@ -299,9 +306,10 @@ export class InventoryStore {
 
   private async pollHead(): Promise<void> {
     try {
-      const { head } = await api.inventoryHead();
-      if (head === this.head) return;
+      const { head, activity } = await api.inventoryHead();
+      if (head === this.head && activity === this.activity()) return;
       this.head = head;
+      this.activity.set(activity);
       await this.refresh();
     } catch {
       /* the next tick tries again */

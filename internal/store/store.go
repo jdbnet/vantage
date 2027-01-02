@@ -217,6 +217,16 @@ func (s *Store) queryChanges(seq int64, origin string, limit int) ([]model.Chang
 	return out, head, nil
 }
 
+// ActivityMark changes when a host is connected to, or a logged connection
+// starts or ends. None of these are replicated, so HeadSeq does not move.
+func (s *Store) ActivityMark() (string, error) {
+	var mark string
+	err := s.db.QueryRow(`SELECT
+		COALESCE((SELECT MAX(last_connected_at) FROM hosts), '') || '/' ||
+		(SELECT COUNT(*) || '/' || COUNT(ended_at) FROM connection_audit)`).Scan(&mark)
+	return mark, err
+}
+
 func (s *Store) HeadSeq() (int64, error) {
 	var n int64
 	err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM change_log`).Scan(&n)
